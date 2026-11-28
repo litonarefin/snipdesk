@@ -17,6 +17,8 @@ pub struct AppState {
     pub engine: Mutex<Option<Engine>>,
     pub data_dir: PathBuf,
     pub listener_error: Mutex<Option<String>>,
+    /// True once the keyboard hook is running (macOS may still report Input Monitoring as off).
+    pub listening: AtomicBool,
     pub injector: Mutex<Option<Arc<Injector>>>,
     /// Newest first; in memory only.
     pub clipboard_history: Mutex<VecDeque<String>>,
@@ -38,6 +40,7 @@ impl AppState {
             engine: Mutex::new(engine),
             data_dir,
             listener_error: Mutex::new(None),
+            listening: AtomicBool::new(false),
             injector: Mutex::new(None),
             clipboard_history: Mutex::new(VecDeque::new()),
             pasting: AtomicBool::new(false),

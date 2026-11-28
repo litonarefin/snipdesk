@@ -437,3 +437,7 @@ button.app-chip:focus-visible { outline: 3px solid var(--color-focus); }
 .pref-short { width: 140px; }
 .pref-num { width: 64px; }
 .compat-list { display: flex; flex-direction: column; gap: var(--space-xs); }
+
+/* Permission notice: one row per missing permission, each with its own Open button. */
+.banner-title { font-weight: 600; }
+.perm-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); margin-top: var(--space-2xs); }

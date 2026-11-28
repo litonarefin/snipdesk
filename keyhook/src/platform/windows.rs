@@ -271,12 +271,12 @@ pub fn secure_input_active() -> bool {
 }
 
 pub fn permissions() -> Permissions {
-    Permissions { listen: true, inject: true, hint: None }
+    Permissions { listen: true, inject: true, hint: None, listen_name: "", inject_name: "" }
 }
 
 pub fn request_permissions() {}
 
-pub fn open_permission_settings() {}
+pub fn open_permission_settings(_which: Option<crate::Permission>) {}
 
 pub fn reset_permissions(_bundle_id: &str) -> Result<(), String> {
     Ok(())

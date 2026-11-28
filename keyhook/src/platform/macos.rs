@@ -288,10 +288,32 @@ pub fn secure_input_active() -> bool {
 pub fn permissions() -> Permissions {
     // SAFETY: read-only permission queries.
     let (listen, inject) = unsafe { (CGPreflightListenEventAccess(), AXIsProcessTrusted()) };
-    let hint = (!listen || !inject).then(|| {
-        "Allow SnipDesk under System Settings → Privacy & Security → Input Monitoring and Accessibility.".to_string()
-    });
-    Permissions { listen, inject, hint }
+    let (listen_name, inject_name) = (LISTEN_PANE_NAME, inject_pane_name());
+    let missing: Vec<&str> = [(!listen).then_some(listen_name), (!inject).then_some(inject_name)].into_iter().flatten().collect();
+    let hint = (!missing.is_empty())
+        .then(|| format!("Allow SnipDesk under System Settings → Privacy & Security → {}.", missing.join(" and ")));
+    Permissions { listen, inject, hint, listen_name, inject_name }
+}
+
+const LISTEN_PANE_NAME: &str = "Input Monitoring";
+/// macOS 27 renamed the Accessibility pane.
+const DEVICE_CONTROL_MACOS: u32 = 27;
+
+fn inject_pane_name() -> &'static str {
+    if macos_major() >= DEVICE_CONTROL_MACOS { "Device Control and Data Access" } else { "Accessibility" }
+}
+
+fn macos_major() -> u32 {
+    static MAJOR: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *MAJOR.get_or_init(|| {
+        Command::new("sw_vers")
+            .arg("-productVersion")
+            .output()
+            .ok()
+            .and_then(|o| String::from_utf8(o.stdout).ok())
+            .and_then(|v| v.trim().split('.').next()?.parse().ok())
+            .unwrap_or(0)
+    })
 }
 
 pub fn request_permissions() {
@@ -316,8 +338,15 @@ pub fn reset_permissions(bundle_id: &str) -> Result<(), String> {
     Ok(())
 }
 
-pub fn open_permission_settings() {
-    let pane = if unsafe { CGPreflightListenEventAccess() } { "Privacy_Accessibility" } else { "Privacy_ListenEvent" };
+pub fn open_permission_settings(which: Option<crate::Permission>) {
+    let which = which.unwrap_or_else(|| {
+        // SAFETY: read-only permission query.
+        if unsafe { AXIsProcessTrusted() } { crate::Permission::Listen } else { crate::Permission::Inject }
+    });
+    let pane = match which {
+        crate::Permission::Listen => "Privacy_ListenEvent",
+        crate::Permission::Inject => "Privacy_Accessibility",
+    };
     let url = format!("x-apple.systempreferences:com.apple.preference.security?{pane}");
     let _ = Command::new("open").arg(url).spawn();
 }

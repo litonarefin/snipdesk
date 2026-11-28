@@ -165,7 +165,7 @@ function renderAll() {
 
 function renderSidebar() {
   const { settings, groups, snippets } = state.lib;
-  const ready = !state.snap.listenerError && state.snap.permissions.listen && state.snap.permissions.inject;
+  const { ready } = accessState();
   const status = $("#status");
   status.className = `status${ready ? "" : " warn"}`;
   status.textContent = !ready ? "Needs access" : settings.enabled ? "On" : "Paused";
@@ -193,25 +193,57 @@ function renderSidebar() {
   );
 }
 
+const PERMISSION_POLL_MS = 2000;
+let permissionPoll = null;
+
+/** What still blocks expansion: missing permissions (by their System Settings names), or nothing. */
+function accessState() {
+  const p = state.snap.permissions;
+  if (p.listening) return { ready: true, missing: [] };
+  const missing = [];
+  if (!p.listen) missing.push({ which: "listen", name: p.listenName, why: "lets SnipDesk see the abbreviations you type" });
+  if (!p.inject) missing.push({ which: "inject", name: p.injectName, why: "lets SnipDesk type and paste the expansion" });
+  return { ready: false, missing };
+}
+
 function renderBanner() {
   const banner = $("#banner");
   const p = state.snap.permissions;
-  const problem = state.snap.listenerError || (!p.listen || !p.inject ? p.hint : null);
-  banner.hidden = !problem;
-  if (!problem) return;
+  const { ready, missing } = accessState();
+  banner.hidden = ready;
+  watchPermissions(!ready);
+  if (ready) return;
   const mac = state.snap.platform === "macos";
+  // Granted but the keyboard monitor isn't running yet: macOS applies Input Monitoring after a relaunch.
+  const body = mac && missing.length
+    ? h("div", { class: "grow" },
+        h("div", { class: "banner-title" }, "SnipDesk needs access in System Settings → Privacy & Security"),
+        ...missing.map((m) => h("div", { class: "perm-row" },
+          h("span", {}, h("b", {}, m.name), ` ${m.why}.`),
+          h("button", { class: "btn small", onclick: () => invoke("open_permission_settings", { which: m.which }) }, `Open ${m.name}`))),
+        h("div", { class: "sub" }, "Already switched on? Click Reset Access, switch SnipDesk on again, then Relaunch."))
+    : h("div", { class: "grow" },
+        h("div", { class: "banner-title" }, mac ? "Access is allowed. Relaunch SnipDesk to start expanding." : (state.snap.listenerError || p.hint || "SnipDesk can't read the keyboard yet.")));
   const actions = mac
-    ? [h("button", { class: "btn small", onclick: () => invoke("open_permission_settings") }, "Open System Settings"),
-       h("button", { class: "btn small", onclick: async () => {
-         try { await invoke("reset_permissions"); toast("Access reset. Allow SnipDesk again in System Settings."); invoke("open_permission_settings"); }
+    ? [missing.length ? h("button", { class: "btn small", onclick: async () => {
+         try { await invoke("reset_permissions"); toast(`Access reset. Switch SnipDesk on again in ${missing[0].name}.`); invoke("open_permission_settings", { which: missing[0].which }); }
          catch (e) { toast(`${e}`, true); }
-       } }, "Reset Access"),
+       } }, "Reset Access") : null,
        h("button", { class: "btn small primary", onclick: () => invoke("relaunch") }, "Relaunch")]
     : [h("button", { class: "btn small", onclick: () => invoke("relaunch") }, "Relaunch")];
-  fill(banner, icon("warning"),
-    h("div", { class: "grow" }, h("div", {}, problem),
-      mac ? h("div", { class: "sub" }, "Already switched on? That permission belongs to an older copy of SnipDesk. Click Reset Access, allow it again, then Relaunch.") : null),
-    ...actions);
+  fill(banner, icon("warning"), body, ...actions);
+}
+
+/** While access is missing, re-check every few seconds so the notice updates as soon as it's granted. */
+function watchPermissions(on) {
+  if (!on) { clearInterval(permissionPoll); permissionPoll = null; return; }
+  if (permissionPoll) return;
+  permissionPoll = setInterval(async () => {
+    const snap = await invoke("get_snapshot");
+    const before = JSON.stringify(state.snap.permissions);
+    state.snap = { ...state.snap, permissions: snap.permissions, listenerError: snap.listenerError };
+    if (JSON.stringify(snap.permissions) !== before && state.lib) { renderSidebar(); renderBanner(); }
+  }, PERMISSION_POLL_MS);
 }
 
 function showView(view) {

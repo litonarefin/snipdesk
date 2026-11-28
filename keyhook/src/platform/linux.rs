@@ -236,12 +236,12 @@ pub fn permissions() -> Permissions {
     let listen = input_devices().iter().any(|(_, _, k)| matches!(k, DeviceKind::Keyboard));
     let inject = OpenOptions::new().write(true).open("/dev/uinput").is_ok();
     let hint = (!listen || !inject).then(|| GROUP_HINT.to_string());
-    Permissions { listen, inject, hint }
+    Permissions { listen, inject, hint, listen_name: "", inject_name: "" }
 }
 
 pub fn request_permissions() {}
 
-pub fn open_permission_settings() {}
+pub fn open_permission_settings(_which: Option<crate::Permission>) {}
 
 pub fn reset_permissions(_bundle_id: &str) -> Result<(), String> {
     Ok(())

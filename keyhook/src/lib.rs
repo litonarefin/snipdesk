@@ -80,6 +80,19 @@ pub struct Permissions {
     pub listen: bool,
     pub inject: bool,
     pub hint: Option<String>,
+    /// Names of the matching System Settings panes ("Input Monitoring", "Accessibility" or, on
+    /// macOS 27+, "Device Control and Data Access"); empty where the OS has no such pane.
+    pub listen_name: &'static str,
+    pub inject_name: &'static str,
+}
+
+/// One of the two keyboard permissions.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Permission {
+    /// Reading keystrokes (macOS Input Monitoring).
+    Listen,
+    /// Typing and pasting (macOS Accessibility).
+    Inject,
 }
 
 /// Starts listening on background threads. `callback` runs on those threads.
@@ -115,8 +128,9 @@ pub fn request_permissions() {
     platform::request_permissions()
 }
 
-pub fn open_permission_settings() {
-    platform::open_permission_settings()
+/// Opens the settings page for `which`, or for whichever permission is still missing.
+pub fn open_permission_settings(which: Option<Permission>) {
+    platform::open_permission_settings(which)
 }
 
 /// Clears this app's keyboard permission records (macOS), for when System Settings shows them

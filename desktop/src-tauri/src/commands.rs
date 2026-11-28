@@ -25,6 +25,10 @@ pub struct PermissionInfo {
     listen: bool,
     inject: bool,
     hint: Option<String>,
+    /// The keyboard hook is running, which proves Input Monitoring even when macOS still reports it off.
+    listening: bool,
+    listen_name: &'static str,
+    inject_name: &'static str,
 }
 
 #[derive(Serialize)]
@@ -71,7 +75,14 @@ pub fn get_snapshot(app: AppHandle, state: State<AppState>) -> Snapshot {
         library: engine.as_ref().map(|e| e.library().clone()),
         stats: engine.as_ref().map(|e| e.stats().clone()),
         has_password: engine.as_ref().is_some_and(Engine::has_password),
-        permissions: PermissionInfo { listen: perms.listen, inject: perms.inject, hint: perms.hint },
+        permissions: PermissionInfo {
+            listen: perms.listen,
+            inject: perms.inject,
+            hint: perms.hint,
+            listening: state.listening.load(std::sync::atomic::Ordering::SeqCst),
+            listen_name: perms.listen_name,
+            inject_name: perms.inject_name,
+        },
         listener_error: lock(&state.listener_error).clone(),
         platform: std::env::consts::OS,
         autostart: crate::autostart::is_enabled(&app),
@@ -299,8 +310,13 @@ pub fn request_permissions() {
 }
 
 #[tauri::command]
-pub fn open_permission_settings() {
-    keyhook::open_permission_settings();
+pub fn open_permission_settings(which: Option<String>) {
+    let which = match which.as_deref() {
+        Some("listen") => Some(keyhook::Permission::Listen),
+        Some("inject") => Some(keyhook::Permission::Inject),
+        _ => None,
+    };
+    keyhook::open_permission_settings(which);
 }
 
 #[tauri::command]

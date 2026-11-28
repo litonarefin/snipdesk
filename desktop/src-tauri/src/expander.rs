@@ -44,6 +44,8 @@ pub fn start(app: AppHandle) {
             let _ = app.emit("status-changed", ());
         }
         if result.is_ok() {
+            state.listening.store(true, std::sync::atomic::Ordering::SeqCst);
+            let _ = app.emit("status-changed", ());
             return;
         }
         thread::sleep(RETRY_INTERVAL);

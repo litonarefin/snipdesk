@@ -229,8 +229,8 @@ function settingsTab(tab) {
       pref("Scripts", check(st.allowScripts, "Allow {shell:…} fields", (e) => { st.allowScripts = e.target.checked; save(); }),
         prefNote("Runs the commands in your snippets. Turn this on only if you wrote those snippets yourself."))),
     prefGroup(
-      pref("Watch typing", status(p.listen)),
-      pref("Type for you", status(p.inject)),
+      pref("Watch typing", status(p.listen || p.listening), p.listenName ? prefNote(p.listenName) : null),
+      pref("Type for you", status(p.inject), p.injectName ? prefNote(p.injectName) : null),
       p.hint ? pref("", prefNote(p.hint)) : null,
       pref("Keyboard monitor", h("div", {}, h("button", { class: "btn small", onclick: async () => {
         try { await invoke("restart_listener"); toast("Keyboard monitor restarted"); } catch (e) { toast(`${e}`, true); }
