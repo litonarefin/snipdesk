@@ -344,8 +344,12 @@ function wire() {
     renderList();
   });
   fill($("#sort"), ...SORTS.map(([v, label]) => h("option", { value: v }, label)));
+  // The sort menu is a native <select> laid invisibly over its icon; the tooltip names the current order.
+  const sortTitle = () => { $("#sort-btn").title = `Sort by ${SORTS.find(([v]) => v === $("#sort").value)?.[1] ?? "Name"}`; };
+  sortTitle();
   $("#sort").addEventListener("change", (e) => {
     state.sort = e.target.value;
+    sortTitle();
     renderList();
   });
   document.addEventListener("keydown", (e) => {
