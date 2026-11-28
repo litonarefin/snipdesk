@@ -3,6 +3,7 @@
 
 use crate::popups;
 use crate::state::{lock, with_engine, AppState};
+use std::collections::HashMap;
 use std::thread;
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutEvent, ShortcutState};
@@ -34,8 +35,9 @@ pub fn register_all(app: &AppHandle) -> Vec<String> {
 
     let manager = app.global_shortcut();
     let _ = manager.unregister_all();
-    let mut map = lock(&state.hotkeys);
-    map.clear();
+    // Built without holding `state.hotkeys`: `register` waits for the main thread, and `handle`
+    // (on the main thread) locks the map, so holding it here would deadlock on a key press.
+    let mut map = HashMap::new();
     let mut problems = Vec::new();
     for (text, action) in wanted.into_iter().filter(|(k, _)| !k.trim().is_empty()) {
         match text.parse::<Shortcut>() {
@@ -49,6 +51,7 @@ pub fn register_all(app: &AppHandle) -> Vec<String> {
             Err(e) => problems.push(format!("{text}: {e}")),
         }
     }
+    *lock(&state.hotkeys) = map;
     problems
 }
 

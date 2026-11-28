@@ -39,13 +39,21 @@ fn main() {
 
             let data_dir = app.path().app_data_dir()?;
             migrate_data_dir(&data_dir);
+            let mut unreadable = None;
             let engine = match Engine::open(&data_dir, None) {
                 Ok(e) => Some(e),
                 Err(e) if e == store::LOCKED => None,
-                Err(e) => Some(recover(&data_dir, e)?),
+                Err(e) if is_unreadable(&e) => {
+                    let (engine, kept) = recover(&data_dir, e)?;
+                    unreadable = Some(kept.display().to_string());
+                    Some(engine)
+                }
+                Err(e) => return Err(e.into()),
             };
             let enabled = engine.as_ref().is_none_or(|e| e.library().settings.enabled);
-            app.manage(AppState::new(engine, data_dir));
+            let state = AppState::new(engine, data_dir);
+            *state::lock(&state.unreadable_library) = unreadable;
+            app.manage(state);
 
             tray::build(app.handle(), enabled)?;
             autostart::refresh(app.handle());
@@ -106,6 +114,7 @@ fn main() {
             commands::export_file,
             commands::backup_now,
             commands::restore_backup,
+            commands::dismiss_unreadable_notice,
             commands::reveal,
             commands::set_password,
             commands::choose_folder,
@@ -136,14 +145,21 @@ fn main() {
         });
 }
 
-/// If the library file is unreadable, keep it as a backup and start with a fresh one.
-fn recover(dir: &std::path::Path, error: String) -> Result<Engine, String> {
+/// True for errors about the library's contents (bad JSON, damaged encryption), not I/O errors
+/// such as permission denied, which must not make SnipDesk set the file aside.
+fn is_unreadable(error: &str) -> bool {
+    error.contains(" is not valid: ") || error == "The encrypted file is damaged."
+}
+
+/// Keeps an unreadable library file under a new name and starts with a fresh one.
+/// Returns the engine and the kept file, which the main window names in its notice.
+fn recover(dir: &std::path::Path, error: String) -> Result<(Engine, std::path::PathBuf), String> {
     let file = dir.join("library.json");
     let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
-    let backup = dir.join(format!("library-unreadable-{stamp}.json"));
-    eprintln!("SnipDesk: {error}. Moving it to {}", backup.display());
-    std::fs::rename(&file, &backup).map_err(|e| format!("{error} (and couldn't back it up: {e})"))?;
-    Engine::open(dir, None)
+    let kept = dir.join(format!("library-unreadable-{stamp}.json"));
+    eprintln!("SnipDesk: {error}. Moving it to {}", kept.display());
+    std::fs::rename(&file, &kept).map_err(|e| format!("{error} (and couldn't back it up: {e})"))?;
+    Ok((Engine::open(dir, None)?, kept))
 }
 
 /// Data folder of the app before it was renamed to SnipDesk (bundle id `app.expandtext.desktop`).
@@ -180,6 +196,24 @@ mod tests {
         std::fs::create_dir_all(&old).unwrap();
         migrate_data_dir(&new);
         assert!(old.exists() && new.join("library.json").exists());
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn only_bad_contents_count_as_unreadable() {
+        let root = std::env::temp_dir().join(format!("snipdesk-recover-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(root.join("library.json"), "{ not json").unwrap();
+
+        let error = Engine::open(&root, None).err().unwrap();
+        assert!(is_unreadable(&error), "{error}");
+        assert!(is_unreadable("The encrypted file is damaged."));
+        assert!(!is_unreadable("Couldn't read /x/library.json: Permission denied (os error 13)"));
+        assert!(!is_unreadable(store::LOCKED));
+
+        let (engine, kept) = recover(&root, error).unwrap();
+        assert_eq!(std::fs::read_to_string(&kept).unwrap(), "{ not json");
+        assert!(!engine.library().snippets.is_empty());
         std::fs::remove_dir_all(&root).unwrap();
     }
 }

@@ -52,6 +52,7 @@ pub struct Snapshot {
     data_dir: String,
     backups: Vec<BackupInfo>,
     duplicates: Vec<Vec<Uuid>>,
+    unreadable_library: Option<String>,
 }
 
 fn parse_id(id: &str) -> Result<Uuid, String> {
@@ -89,6 +90,7 @@ pub fn get_snapshot(app: AppHandle, state: State<AppState>) -> Snapshot {
         data_dir: state.data_dir.display().to_string(),
         backups,
         duplicates: engine.as_ref().map(|e| store::duplicates(e.library())).unwrap_or_default(),
+        unreadable_library: lock(&state.unreadable_library).clone(),
     }
 }
 
@@ -112,8 +114,14 @@ pub fn save_library(app: AppHandle, state: State<AppState>, library: Library) ->
     // Separate event name: JS `listen` hears every target, and the main window must not reload its own save.
     let _ = app.emit("library-saved", ());
     let a = app.clone();
-    thread::spawn(move || {
-        if let Err(e) = background::sync_now(&a) {
+    thread::spawn(move || match background::sync_now(&a) {
+        // The merge brought in newer synced edits: the window must reload them, not save over them.
+        Ok(true) => {
+            let _ = a.emit("library-changed", ());
+            hotkeys::register_all(&a);
+        }
+        Ok(false) => {}
+        Err(e) => {
             let _ = a.emit("toast-error", format!("Sync failed: {e}"));
         }
     });
@@ -260,8 +268,15 @@ pub fn backup_now(state: State<AppState>) -> Result<String, String> {
 #[tauri::command]
 pub fn restore_backup(app: AppHandle, state: State<AppState>, path: String) -> Result<(), String> {
     with_engine(&state, |e| e.restore_backup(Path::new(&path)))??;
+    *lock(&state.unreadable_library) = None;
     hotkeys::register_all(&app);
     Ok(())
+}
+
+/// Hides the "library couldn't be read" notice.
+#[tauri::command]
+pub fn dismiss_unreadable_notice(state: State<AppState>) {
+    *lock(&state.unreadable_library) = None;
 }
 
 #[tauri::command]

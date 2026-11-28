@@ -40,17 +40,29 @@ async function load() {
 }
 
 let pendingSave = null;
+let saving = false;
+// A sync change that arrived while an edit was waiting to be saved; reloaded once the save is done.
+let reloadSkipped = false;
 async function saveNow() {
   clearTimeout(pendingSave);
   pendingSave = null;
+  saving = true;
+  let saved = false;
   try {
     const problems = await invoke("save_library", { library: state.lib });
     if (problems.length) toast(`Shortcut problem: ${problems.join("; ")}`, true);
-    return true;
+    saved = true;
   } catch (err) {
     toast(`Not saved: ${err}`, true);
-    return false;
   }
+  saving = false;
+  // Pick up the newer library now; after a failed save, keep the edit and retry after the next save.
+  if (saved && reloadSkipped && !pendingSave) { reloadSkipped = false; load(); }
+  return saved;
+}
+function libraryChanged() {
+  if (pendingSave || saving) reloadSkipped = true;
+  else load();
 }
 function scheduleSave() {
   clearTimeout(pendingSave);
@@ -205,8 +217,9 @@ function renderBanner() {
   const banner = $("#banner");
   const p = state.snap.permissions;
   const { ready, missing } = accessState();
-  banner.hidden = ready;
+  banner.hidden = ready && !state.snap.unreadableLibrary;
   watchPermissions(!ready);
+  if (state.snap.unreadableLibrary) return renderUnreadableNotice(banner);
   if (ready) return;
   const relaunch = h("button", { class: "btn small", onclick: () => invoke("relaunch") }, "Relaunch");
   if (state.snap.platform !== "macos") {
@@ -227,6 +240,22 @@ function renderBanner() {
       h("div", { class: "sub" }, step.why, " Already switched on? ", resetLink, " and switch it on again.")),
     step.which === "listen" ? relaunch : null,
     h("button", { class: "btn small primary", onclick: () => invoke("open_permission_settings", { which: step.which }) }, `Open ${step.name}`));
+}
+
+/** The library file couldn't be read at launch: SnipDesk kept it and started a new one. */
+function renderUnreadableNotice(banner) {
+  const kept = state.snap.unreadableLibrary;
+  const latest = state.snap.backups[0];
+  const dismiss = async () => { await invoke("dismiss_unreadable_notice"); state.snap.unreadableLibrary = null; renderBanner(); };
+  fill(banner, icon("warning"),
+    h("div", { class: "grow" },
+      h("div", { class: "banner-title" }, "Your snippet library couldn't be read, so SnipDesk started a new one."),
+      h("div", { class: "sub" }, "The old file was kept as ", kept, ".")),
+    h("button", { class: "btn small", onclick: dismiss }, "Dismiss"),
+    latest ? h("button", { class: "btn small primary", onclick: async () => {
+      await flush();
+      try { await invoke("restore_backup", { path: latest.path }); await load(); toast(`Restored ${latest.name}.`); } catch (err) { toast(`${err}`, true); }
+    } }, "Restore Latest Backup") : null);
 }
 
 /** While access is missing, re-check every few seconds so the notice updates as soon as it's granted. */
@@ -403,7 +432,7 @@ function wire() {
     if (state.view === "insights") renderInsights();
     else if (state.view === "snippets") renderList();
   });
-  listen("library-changed", () => !pendingSave && load());
+  listen("library-changed", libraryChanged);
   // Permission/listener status only affects the banner and sidebar; never rebuild the editor for it.
   listen("status-changed", async () => {
     const snap = await invoke("get_snapshot");

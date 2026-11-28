@@ -188,22 +188,25 @@ pub fn run_shell(cmd: &str) -> Result<String, String> {
         Command::new("sh").args(["-c", cmd]).stdout(Stdio::piped()).stderr(Stdio::null()).spawn()
     }
     .map_err(|e| format!("Couldn't run script: {e}"))?;
+    // Read stdout while the script runs: a full pipe (~64 KB) would otherwise block it until the timeout.
+    let mut stdout = child.stdout.take().ok_or("Couldn't read the script's output")?;
+    let reader = std::thread::spawn(move || {
+        let mut out = String::new();
+        stdout.read_to_string(&mut out).map(|_| out)
+    });
     let started = Instant::now();
     loop {
         match child.try_wait().map_err(|e| e.to_string())? {
             Some(_) => break,
             None if started.elapsed() > SCRIPT_TIMEOUT => {
                 let _ = child.kill();
+                let _ = child.wait();
                 return Err("Script timed out".into());
             }
             None => std::thread::sleep(SCRIPT_POLL),
         }
     }
-    let mut out = String::new();
-    if let Some(mut stdout) = child.stdout.take() {
-        stdout.read_to_string(&mut out).map_err(|e| e.to_string())?;
-    }
-    Ok(out)
+    reader.join().map_err(|_| "Couldn't read the script's output".to_string())?.map_err(|e| e.to_string())
 }
 
 #[cfg(test)]
@@ -239,5 +242,14 @@ mod tests {
     #[test]
     fn shell_runs_and_times_out() {
         assert_eq!(run_shell("echo hi").unwrap().trim(), "hi");
+    }
+
+    #[test]
+    fn shell_returns_output_larger_than_the_pipe_buffer() {
+        let cmd = if cfg!(windows) { "for /L %i in (1,1,20000) do @echo 0123456789" } else { "yes 0123456789 | head -n 20000" };
+        let started = Instant::now();
+        let out = run_shell(cmd).unwrap();
+        assert_eq!(out.lines().count(), 20000);
+        assert!(started.elapsed() < SCRIPT_TIMEOUT, "blocked on a full pipe");
     }
 }

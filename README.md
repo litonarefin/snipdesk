@@ -79,7 +79,7 @@ Open SnipDesk, allow the permissions it asks for ([details](#permissions)), and 
 **Your data**
 - Automatic backups with a retention limit, and restore from any backup
 - Import SnipDesk JSON, CSV (aText and TextExpander), macOS Text Replacements and espanso; export JSON, CSV, Text Replacements or an encrypted file
-- `snipdesk://` links and command-line flags (`--expand sig`, `--toggle`, `--search`, `--import file.json`)
+- `snipdesk://` links (`open`, `search`, `toggle`, `enable`, `disable`) and command-line flags (`--expand sig`, `--toggle`, `--search`, `--import file.json`)
 
 ## Field syntax
 

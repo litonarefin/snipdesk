@@ -32,6 +32,8 @@ pub struct AppState {
     pub hotkeys: Mutex<HashMap<u32, crate::hotkeys::HotkeyAction>>,
     /// Last open request per popup, fetched by a popup window that was built after it was sent.
     pub popup_payloads: Mutex<HashMap<String, serde_json::Value>>,
+    /// Where an unreadable library was set aside at launch; the main window shows a notice until it's dismissed.
+    pub unreadable_library: Mutex<Option<String>>,
 }
 
 impl AppState {
@@ -48,6 +50,7 @@ impl AppState {
             palette_erase: Mutex::new(0),
             hotkeys: Mutex::new(HashMap::new()),
             popup_payloads: Mutex::new(HashMap::new()),
+            unreadable_library: Mutex::new(None),
         }
     }
 }
