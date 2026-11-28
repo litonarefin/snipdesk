@@ -365,8 +365,13 @@ function wire() {
       e.preventDefault();
       showView("snippets");
       $("#search").focus();
+    } else if (e.key === ",") {
+      // ⌘, (Ctrl+, elsewhere) opens Settings, as in other Mac apps.
+      e.preventDefault();
+      showView("settings");
     }
   });
+  listen("show-view", (e) => state.lib && showView(e.payload));
 
   listen("expanded", async () => {
     if (state.lib?.settings.sound) playClick();
@@ -411,4 +416,8 @@ function playClick() {
 }
 
 wire();
-load().catch((err) => toast(`Couldn't load your snippets: ${err}`, true));
+load()
+  // "Settings…" from the menu bar may have built this window just now; open the view it asked for.
+  .then(() => invoke("take_popup_payload", { label: "main" }))
+  .then((view) => view && showView(view))
+  .catch((err) => toast(`Couldn't load your snippets: ${err}`, true));

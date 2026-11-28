@@ -1,6 +1,6 @@
 name: Release
 
-# Push a tag like v0.1.0 to build installers for macOS, Windows and Linux into a draft release.
+# Push a tag like v0.1.0 to build installers for macOS, Windows and Linux and publish them as the latest release.
 on:
   push:
     tags: ["v*"]
@@ -8,6 +8,22 @@ on:
 
 permissions:
   contents: write
+  id-token: write
+  attestations: write
+
+env:
+  RELEASE_BODY: |
+    See the assets below to download this version and install.
+
+    | System | Download |
+    |---|---|
+    | macOS (Apple silicon and Intel) | `SnipDesk_*_universal.dmg` |
+    | Windows | `SnipDesk_*_x64-setup.exe` or `SnipDesk_*_x64_en-US.msi` |
+    | Linux (Debian, Ubuntu) | `SnipDesk_*_amd64.deb` · `SnipDesk_*_arm64.deb` |
+    | Linux (Fedora, openSUSE) | `SnipDesk-*.x86_64.rpm` · `SnipDesk-*.aarch64.rpm` |
+    | Linux (any) | `SnipDesk_*_amd64.AppImage` · `SnipDesk_*_aarch64.AppImage` |
+
+    Verify a download with `SHA256SUMS.txt`, or with `gh attestation verify <file> --repo ${{ github.repository }}`.
 
 jobs:
   build:
@@ -16,15 +32,15 @@ jobs:
       matrix:
         include:
           - os: macos-latest
-            args: --target aarch64-apple-darwin
-            rust_targets: aarch64-apple-darwin
-          - os: macos-latest
-            args: --target x86_64-apple-darwin
-            rust_targets: x86_64-apple-darwin
+            args: --target universal-apple-darwin
+            rust_targets: aarch64-apple-darwin,x86_64-apple-darwin
           - os: windows-latest
             args: ""
             rust_targets: ""
           - os: ubuntu-22.04
+            args: ""
+            rust_targets: ""
+          - os: ubuntu-22.04-arm
             args: ""
             rust_targets: ""
     runs-on: ${{ matrix.os }}
@@ -45,6 +61,7 @@ jobs:
       - run: npm ci
         working-directory: desktop
       - uses: tauri-apps/tauri-action@v0
+        id: tauri
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # For signed/notarized macOS builds, add APPLE_CERTIFICATE, APPLE_CERTIFICATE_PASSWORD,
@@ -53,5 +70,28 @@ jobs:
           projectPath: desktop
           tagName: ${{ github.ref_name }}
           releaseName: SnipDesk ${{ github.ref_name }}
+          releaseBody: ${{ env.RELEASE_BODY }}
           releaseDraft: true
           args: ${{ matrix.args }}
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - name: Download the installers
+        run: |
+          mkdir assets
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir assets
+      - name: Checksums
+        working-directory: assets
+        run: sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: assets/*
+      - name: Upload checksums and publish as the latest release
+        run: |
+          gh release upload "$TAG" assets/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --clobber
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest

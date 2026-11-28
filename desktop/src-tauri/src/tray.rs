@@ -17,6 +17,7 @@ pub fn build(app: &AppHandle, enabled: bool) -> tauri::Result<()> {
         app,
         &[
             &item("open", "Open SnipDesk")?,
+            &MenuItem::with_id(app, "settings", "Settings…", true, Some("CmdOrCtrl+,"))?,
             &item("search", "Search Snippets…")?,
             &item("floating", "Floating Snippet Menu")?,
             &PredefinedMenuItem::separator(app)?,
@@ -30,6 +31,7 @@ pub fn build(app: &AppHandle, enabled: bool) -> tauri::Result<()> {
     let mut builder = TrayIconBuilder::with_id("main").tooltip("SnipDesk").menu(&menu).on_menu_event(|app, event| {
         match event.id().as_ref() {
             "open" => show_main(app),
+            "settings" => show_settings(app),
             "search" => popups::open_palette(app, None),
             "floating" => popups::show_floating(app, None),
             ENABLE_ID => toggle_enabled(app),
@@ -68,6 +70,18 @@ pub fn build(app: &AppHandle, enabled: bool) -> tauri::Result<()> {
 }
 
 pub const MAIN: &str = "main";
+
+/// Opens the main window on the Settings view.
+pub fn show_settings(app: &AppHandle) {
+    if app.get_webview_window(MAIN).is_some() {
+        let _ = app.emit_to(MAIN, "show-view", "settings");
+    } else {
+        // The window is built next; its page picks this up once loaded.
+        let state = app.state::<AppState>();
+        crate::state::lock(&state.popup_payloads).insert(MAIN.to_string(), serde_json::json!("settings"));
+    }
+    show_main(app);
+}
 
 /// Shows the main window, building it again if it was closed (closing frees its webview).
 pub fn show_main(app: &AppHandle) {
