@@ -89,7 +89,7 @@
 
 /* macOS: the system's own semantic colours, so SnipDesk matches System Settings in light and dark mode.
    Content is the text background; grouped boxes are a soft fill without a border. */
-:root { --color-group: rgb(0 0 0 / 0.04); }
+:root { --color-group: rgb(0 0 0 / 0.028); }
 @media (prefers-color-scheme: dark) { :root { --color-group: rgb(255 255 255 / 0.05); } }
 @supports (color: -apple-system-label) {
   :root {
