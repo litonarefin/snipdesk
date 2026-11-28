@@ -45,24 +45,8 @@ function build({ label, fields }) {
     if (e.key === "Escape") submit(null);
     else if (e.key === "Enter" && (e.metaKey || e.ctrlKey || e.target.tagName !== "TEXTAREA")) { e.preventDefault(); done(); }
   };
-  requestAnimationFrame(() => {
-    $("#form").querySelector("input, textarea, select")?.focus();
-    fitWindow();
-  });
+  requestAnimationFrame(() => $("#form").querySelector("input, textarea, select")?.focus());
 }
 
 listen("form-open", (e) => build(e.payload));
 invoke("take_popup_payload", { label: "form" }).then((payload) => payload && build(payload));
-
-const FORM_WIDTH = 480;
-const FORM_MAX_HEIGHT = 720;
-
-/** Sizes the form window to its fields instead of leaving empty space below them. */
-function fitWindow() {
-  const { getCurrentWindow } = window.__TAURI__.window;
-  const { LogicalSize } = window.__TAURI__.dpi;
-  const FORM_BOTTOM_PADDING = 24;
-  const bottom = $("#form").getBoundingClientRect().bottom;
-  const height = Math.min(FORM_MAX_HEIGHT, Math.ceil(bottom + FORM_BOTTOM_PADDING));
-  getCurrentWindow().setSize(new LogicalSize(FORM_WIDTH, height)).catch(() => {});
-}

@@ -19,6 +19,19 @@ pub const FLOATING: &str = "floating";
 /// Time for the OS to return focus to the previous app after we hide our window.
 const FOCUS_SETTLE: Duration = Duration::from_millis(180);
 const FORM_TIMEOUT: Duration = Duration::from_secs(600);
+/// Fill-in window: width, the title and buttons around the fields, each field, and the tallest it gets.
+const FORM_WIDTH: f64 = 480.0;
+const FORM_CHROME_HEIGHT: f64 = 170.0;
+const FORM_FIELD_HEIGHT: f64 = 72.0;
+const FORM_MAX_HEIGHT: f64 = 640.0;
+
+/// Sizes the fill-in window to its fields before it is shown (the page scrolls past the maximum).
+fn size_form(app: &AppHandle, fields: usize) {
+    let height = (FORM_CHROME_HEIGHT + FORM_FIELD_HEIGHT * fields as f64).min(FORM_MAX_HEIGHT);
+    if let Some(w) = ensure(app, FORM) {
+        let _ = w.set_size(tauri::LogicalSize::new(FORM_WIDTH, height));
+    }
+}
 
 /// Returns the popup window, building it on first use so idle SnipDesk keeps no hidden webviews.
 pub fn ensure(app: &AppHandle, label: &str) -> Option<WebviewWindow> {
@@ -101,6 +114,7 @@ struct FormRequest {
 fn ask_form(app: &AppHandle, state: &AppState, label: String, fields: Vec<FormField>) -> FormReply {
     let (tx, rx) = mpsc::channel();
     *lock(&state.pending_form) = Some(tx);
+    size_form(app, fields.len());
     send(app, FORM, "form-open", FormRequest { label, fields });
     show_focused(app, FORM);
     let reply = rx.recv_timeout(FORM_TIMEOUT).ok().flatten();
