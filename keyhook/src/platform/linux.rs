@@ -12,7 +12,7 @@ use std::fs::OpenOptions;
 use std::path::PathBuf;
 use std::sync::Mutex;
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 use xkbcommon::xkb;
 
 const VIRTUAL_NAME: &str = "SnipDesk virtual keyboard";
@@ -25,6 +25,10 @@ const RESET_KEYS: [EvKey; 9] = [
     EvKey::KEY_HOME, EvKey::KEY_END, EvKey::KEY_PAGEUP, EvKey::KEY_PAGEDOWN,
 ];
 const MOUSE_BUTTONS: [EvKey; 3] = [EvKey::BTN_LEFT, EvKey::BTN_RIGHT, EvKey::BTN_MIDDLE];
+/// Touchpad taps click in libinput, not in the kernel, so they never send BTN_LEFT here. A touch
+/// released within libinput's tap timeout (180 ms) is taken as a tap; longer ones only move the
+/// pointer and keep the buffer (a resting palm shouldn't break an abbreviation either).
+const TAP_MAX: Duration = Duration::from_millis(200);
 
 const GROUP_HINT: &str = "Add your user to the input group (sudo usermod -aG input $USER), \
 allow /dev/uinput (see README), then log out and back in.";
@@ -72,13 +76,32 @@ pub fn listen(callback: Callback) -> Result<(), String> {
 }
 
 fn read_mouse(mut device: Device, callback: Callback) {
+    let mut touch_start = None;
     while let Ok(events) = device.fetch_events() {
-        let clicked = events
-            .into_iter()
-            .any(|e| matches!(e.kind(), InputEventKind::Key(k) if MOUSE_BUTTONS.contains(&k)) && e.value() == 1);
-        if clicked {
+        let mut reset = false;
+        for e in events {
+            let InputEventKind::Key(k) = e.kind() else { continue };
+            if MOUSE_BUTTONS.contains(&k) {
+                reset |= e.value() == 1;
+            } else if k == EvKey::BTN_TOUCH {
+                reset |= tap_ended(&mut touch_start, e.value(), e.timestamp());
+            }
+        }
+        if reset {
             callback(KeyEvent::Reset);
         }
+    }
+}
+
+/// Tracks a touchpad touch (BTN_TOUCH 1 = finger down, 0 = up); true when one ends as a tap.
+fn tap_ended(start: &mut Option<SystemTime>, value: i32, at: SystemTime) -> bool {
+    match value {
+        1 => {
+            *start = Some(at);
+            false
+        }
+        0 => start.take().is_some_and(|down| at.duration_since(down).is_ok_and(|held| held <= TAP_MAX)),
+        _ => false,
     }
 }
 
@@ -113,9 +136,12 @@ fn read_keyboard(mut device: Device, callback: Callback) {
 }
 
 fn translate(state: &xkb::State, key: EvKey, code: xkb::Keycode) -> Option<KeyEvent> {
-    let ctrl = state.mod_name_is_active(xkb::MOD_NAME_CTRL, xkb::STATE_MODS_EFFECTIVE);
-    let logo = state.mod_name_is_active(xkb::MOD_NAME_LOGO, xkb::STATE_MODS_EFFECTIVE);
-    if ctrl || logo {
+    // Ctrl, Alt (Alt+Tab) and Super are shortcuts. AltGr is ISO_Level3_Shift (Mod5), not Alt,
+    // so it still types characters.
+    let shortcut = [xkb::MOD_NAME_CTRL, xkb::MOD_NAME_ALT, xkb::MOD_NAME_LOGO]
+        .iter()
+        .any(|m| state.mod_name_is_active(m, xkb::STATE_MODS_EFFECTIVE));
+    if shortcut {
         return Some(KeyEvent::Reset);
     }
     if key == EvKey::KEY_BACKSPACE {
@@ -245,4 +271,36 @@ pub fn open_permission_settings(_which: Option<crate::Permission>) {}
 
 pub fn reset_permissions(_bundle_id: &str) -> Result<(), String> {
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ms(n: u64) -> SystemTime {
+        SystemTime::UNIX_EPOCH + Duration::from_millis(n)
+    }
+
+    #[test]
+    fn short_touch_is_a_tap() {
+        let mut start = None;
+        assert!(!tap_ended(&mut start, 1, ms(1000)));
+        assert!(tap_ended(&mut start, 0, ms(1090)));
+    }
+
+    #[test]
+    fn long_touch_only_moves_the_pointer() {
+        let mut start = None;
+        tap_ended(&mut start, 1, ms(1000));
+        assert!(!tap_ended(&mut start, 0, ms(1600)));
+    }
+
+    #[test]
+    fn release_without_a_seen_touch_is_not_a_tap() {
+        let mut start = None;
+        assert!(!tap_ended(&mut start, 0, ms(1000)));
+        tap_ended(&mut start, 1, ms(2000));
+        tap_ended(&mut start, 0, ms(2050));
+        assert!(!tap_ended(&mut start, 0, ms(2060)));
+    }
 }

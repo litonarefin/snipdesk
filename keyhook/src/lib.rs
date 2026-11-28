@@ -18,6 +18,9 @@ use std::time::Duration;
 #[cfg_attr(target_os = "linux", path = "platform/linux.rs")]
 mod platform;
 
+mod clipboard;
+use clipboard::Saved;
+
 /// What the listener reports to the matcher.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum KeyEvent {
@@ -214,18 +217,22 @@ impl Injector {
 
     /// Copies the current selection in the focused app and returns it (the clipboard is restored).
     pub fn copy_selection(&self) -> Option<String> {
-        let saved = self.clipboard_text();
-        self.with_clipboard(|c| c.clear());
+        let saved = self.with_clipboard(Saved::read);
+        // Clearing tells "nothing selected" apart from the old text, but only when it can go back.
+        if saved.as_ref().is_some_and(Saved::restorable) {
+            self.with_clipboard(|c| c.clear());
+        }
         self.keys.shortcut(Shortcut::Copy);
         thread::sleep(COPY_WAIT);
         let selected = self.clipboard_text().filter(|s| !s.is_empty());
         if let Some(saved) = saved {
-            self.with_clipboard(|c| c.set_text(saved));
+            self.with_clipboard(|c| saved.restore(c));
         }
         selected
     }
 
-    /// Puts content on the clipboard, presses paste, then restores the previous clipboard text.
+    /// Puts content on the clipboard, presses paste, then puts back what the clipboard held
+    /// (text, rich text, a picture or files; anything else is left as the pasted content).
     fn paste_with(
         &self,
         opts: &Options,
@@ -234,7 +241,7 @@ impl Injector {
     ) -> Result<(), String> {
         let saved = self
             .with_clipboard(|c| {
-                let saved = c.get_text().ok();
+                let saved = Saved::read(c);
                 set(c).map(|()| saved)
             })
             .ok_or("Clipboard is unavailable.")?
@@ -242,9 +249,7 @@ impl Injector {
         thread::sleep(PASTE_SETTLE);
         self.keys.shortcut(if match_style { Shortcut::PasteMatchStyle } else { Shortcut::Paste });
         thread::sleep(PASTE_RESTORE_DELAY + Duration::from_millis(u64::from(opts.paste_delay_ms)));
-        if let Some(saved) = saved {
-            self.with_clipboard(|c| c.set_text(saved));
-        }
+        self.with_clipboard(|c| saved.restore(c));
         Ok(())
     }
 

@@ -9,7 +9,7 @@ use std::thread;
 use windows_sys::Win32::Foundation::{CloseHandle, LPARAM, LRESULT, WPARAM};
 use windows_sys::Win32::System::Threading::{GetCurrentThreadId, OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-    GetKeyState, GetKeyboardLayout, SendInput, ToUnicodeEx, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT,
+    GetAsyncKeyState, GetKeyState, GetKeyboardLayout, SendInput, ToUnicodeEx, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT,
     KEYEVENTF_KEYUP, KEYEVENTF_UNICODE,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
@@ -26,6 +26,10 @@ const VK_SHIFT: u16 = 0x10;
 const VK_CONTROL: u16 = 0x11;
 const VK_MENU: u16 = 0x12;
 const VK_CAPITAL: u16 = 0x14;
+const VK_LWIN: u16 = 0x5B;
+const VK_RWIN: u16 = 0x5C;
+/// Left/right Shift, Ctrl and Alt, which ToUnicodeEx may look at besides the generic codes.
+const SIDED_MODIFIERS: [u16; 6] = [0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5];
 const VK_LEFT: u16 = 0x25;
 const VK_C: u16 = 0x43;
 const VK_V: u16 = 0x56;
@@ -108,17 +112,35 @@ unsafe extern "system" fn mouse_proc(code: i32, wparam: WPARAM, lparam: LPARAM) 
     CallNextHookEx(ptr::null_mut(), code, wparam, lparam)
 }
 
+/// Whether `vk` is held right now. The hook thread has no keyboard focus, so its own key state
+/// (`GetKeyState`) stays empty; the async state is the real one. Inside the hook it does not yet
+/// include the key being reported, which is fine for modifiers held before it.
 fn pressed(vk: u16) -> bool {
     // SAFETY: simple state query.
-    unsafe { GetKeyState(i32::from(vk)) < 0 }
+    unsafe { GetAsyncKeyState(i32::from(vk)) < 0 }
+}
+
+/// Pressing Shift, Ctrl, Alt or Caps Lock on its own types nothing and doesn't move the caret.
+fn is_modifier(vk: u32) -> bool {
+    [VK_SHIFT, VK_CONTROL, VK_MENU, VK_CAPITAL].iter().chain(&SIDED_MODIFIERS).any(|&m| u32::from(m) == vk)
+}
+
+/// A shortcut is being pressed, not text: the Windows key, or Ctrl or Alt alone (Alt+Tab, Ctrl+V).
+/// Ctrl+Alt together is AltGr on many layouts (Windows reports AltGr as both) and types characters.
+fn is_shortcut(ctrl: bool, alt: bool, win: bool) -> bool {
+    win || ctrl != alt
 }
 
 unsafe fn translate(info: &KBDLLHOOKSTRUCT) -> Option<KeyEvent> {
     let vk = info.vkCode;
-    let ctrl = pressed(VK_CONTROL);
-    let alt = pressed(VK_MENU);
-    // Ctrl+Alt is AltGr on many layouts and produces characters; plain Ctrl is a shortcut.
-    if ctrl && !alt {
+    if vk == u32::from(VK_LWIN) || vk == u32::from(VK_RWIN) {
+        return Some(KeyEvent::Reset); // Start menu or a Win+ shortcut takes the focus
+    }
+    if is_modifier(vk) {
+        return None;
+    }
+    let win = pressed(VK_LWIN) || pressed(VK_RWIN);
+    if is_shortcut(pressed(VK_CONTROL), pressed(VK_MENU), win) {
         return Some(KeyEvent::Reset);
     }
     if vk == u32::from(VK_BACK) {
@@ -128,11 +150,12 @@ unsafe fn translate(info: &KBDLLHOOKSTRUCT) -> Option<KeyEvent> {
         return Some(KeyEvent::Reset);
     }
     let mut state = [0u8; 256];
-    for key in [VK_SHIFT, VK_CONTROL, VK_MENU] {
+    for key in [VK_SHIFT, VK_CONTROL, VK_MENU].into_iter().chain(SIDED_MODIFIERS) {
         if pressed(key) {
             state[usize::from(key)] = 0x80;
         }
     }
+    // Caps Lock is a toggle, which only GetKeyState reports (the async state has no toggle bit).
     if GetKeyState(i32::from(VK_CAPITAL)) & 1 != 0 {
         state[usize::from(VK_CAPITAL)] = 0x01;
     }
@@ -280,4 +303,32 @@ pub fn open_permission_settings(_which: Option<crate::Permission>) {}
 
 pub fn reset_permissions(_bundle_id: &str) -> Result<(), String> {
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ctrl_or_alt_alone_and_the_windows_key_are_shortcuts() {
+        assert!(is_shortcut(true, false, false)); // Ctrl+V
+        assert!(is_shortcut(false, true, false)); // Alt+Tab
+        assert!(is_shortcut(false, false, true)); // Win+D
+        assert!(is_shortcut(true, true, true));
+    }
+
+    #[test]
+    fn plain_keys_and_altgr_type_text() {
+        assert!(!is_shortcut(false, false, false));
+        assert!(!is_shortcut(true, true, false)); // AltGr = Ctrl+Alt
+    }
+
+    #[test]
+    fn bare_modifiers_are_ignored_but_letters_are_not() {
+        for vk in [0x10, 0x11, 0x12, 0x14, 0xA0, 0xA5] {
+            assert!(is_modifier(vk), "{vk:#x}");
+        }
+        assert!(!is_modifier(0x41)); // A
+        assert!(!is_modifier(u32::from(VK_LWIN)));
+    }
 }
