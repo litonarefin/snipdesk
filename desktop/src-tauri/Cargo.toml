@@ -1,0 +1,28 @@
+[package]
+name = "snipdesk"
+version = "0.1.0"
+edition = "2021"
+description = "SnipDesk — a fast, private text expander for macOS, Windows and Linux"
+license = "MIT"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon", "macos-private-api", "image-png"] }
+tauri-plugin-autostart = "2"
+tauri-plugin-dialog = "2"
+tauri-plugin-global-shortcut = "2"
+tauri-plugin-deep-link = "2"
+tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
+# Pictures are stored as PNG (the editor converts other formats), so only the PNG decoder ships.
+image = { version = "0.25", default-features = false, features = ["png"] }
+base64 = "0.22"
+uuid = { version = "1", features = ["v4"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+arboard = { version = "3", default-features = false }
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+unicode-segmentation = "1"
+expand_core = { path = "../../core" }
+keyhook = { path = "../../keyhook" }

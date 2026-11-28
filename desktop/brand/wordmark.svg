@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="300" height="64" viewBox="0 0 300 64" role="img" aria-label="SnipDesk">
+  <title>SnipDesk</title>
+  <g transform="scale(0.0625)">
+    <rect x="100" y="100" width="824" height="824" rx="185" fill="#0A6BF0"/>
+    <rect x="252" y="318" width="168" height="68" rx="34" fill="#FFFFFF" fill-opacity="0.55"/>
+    <rect x="252" y="478" width="520" height="68" rx="34" fill="#FFFFFF"/>
+    <rect x="252" y="638" width="380" height="68" rx="34" fill="#FFFFFF"/>
+    <rect x="682" y="612" width="44" height="120" rx="22" fill="#FFFFFF"/>
+  </g>
+  <text x="76" y="43" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif" font-size="32" font-weight="650" letter-spacing="-0.5" fill="currentColor">SnipDesk</text>
+</svg>

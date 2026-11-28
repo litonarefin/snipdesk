@@ -1,0 +1,88 @@
+/* SnipDesk tokens: macOS platform metrics and colours, with Windows/Linux falling back to the same roles. */
+:root {
+  --space-3xs: 2px; --space-2xs: 4px; --space-xs: 8px; --space-sm: 12px; --space-md: 16px; --space-lg: 24px; --space-xl: 40px; --space-2xl: 64px; --space-3xl: 96px; --space-4xl: 144px;
+  /* macOS text styles: caption 11, footnote 12, body 13, title3 15, title2 17, title1 22 (ratio ≈ 1.15) */
+  --text-xs: 11px; --text-sm: 12px; --text-md: 13px; --text-lg: 15px; --text-xl: 17px; --text-2xl: 22px; --text-3xl: 26px;
+  --text-display-s: 17px; --text-display: 22px; --text-section: 13px; --text-title: 13px; --text-lead: 13px;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1); --ease-in: cubic-bezier(0.7, 0, 0.84, 0); --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-micro: 120ms; --dur-short: 220ms; --dur-long: 420ms;
+  --container: 1440px; --gutter: 64px; --gap-columns: 32px; --section-gap-s: 120px; --section-gap: 144px; --section-gap-l: 176px;
+  --z-base: 1; --z-raised: 10; --z-dropdown: 100; --z-sticky: 200; --z-sticky-nav: 300; --z-modal: 400; --z-toast: 500; --z-tooltip: 600;
+
+  /* Surfaces: paper = controls and grouped rows, paper-2 = window content, paper-3 = control tracks */
+  --color-paper: #ffffff;
+  --color-paper-2: #f5f5f5;
+  --color-paper-3: #e3e3e6;
+  --color-sidebar: #e8e8ea;
+  --color-ink: rgb(0 0 0 / 0.85);
+  --color-ink-2: rgb(0 0 0 / 0.55);
+  --color-muted: rgb(0 0 0 / 0.42);
+  --color-rule: rgb(0 0 0 / 0.1);
+  --color-rule-strong: rgb(0 0 0 / 0.16);
+  --color-hover: rgb(0 0 0 / 0.05);
+  --color-selection-inactive: rgb(0 0 0 / 0.08);
+  --color-scrim: rgb(0 0 0 / 0.28);
+  --color-accent: #007aff;
+  --color-accent-ink: #ffffff;
+  --color-accent-soft: color-mix(in srgb, var(--color-accent) 14%, transparent);
+  --color-focus: color-mix(in srgb, var(--color-accent) 55%, transparent);
+  --color-error: #d70015;
+  --color-error-ink: #ffffff;
+  --color-success: #248a3d;
+  --color-warning: #a05a00;
+  --color-warning-soft: rgb(255 159 10 / 0.14);
+  --color-toast: rgb(30 30 30 / 0.92);
+  --color-toast-ink: #ffffff;
+  --color-thumb: #ffffff;
+
+  /* System colours, used as group tags (like Reminders lists) */
+  --tag-red: #ff3b30; --tag-orange: #ff9500; --tag-yellow: #ffcc00; --tag-green: #34c759; --tag-mint: #00c7be; --tag-teal: #30b0c7;
+  --tag-cyan: #32ade6; --tag-blue: #007aff; --tag-indigo: #5856d6; --tag-purple: #af52de; --tag-pink: #ff2d55; --tag-brown: #a2845e; --tag-gray: #8e8e93;
+
+  --font-body: -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", system-ui, Ubuntu, Cantarell, sans-serif;
+  --font-display: -apple-system, BlinkMacSystemFont, "Segoe UI Variable Display", "Segoe UI", system-ui, Ubuntu, Cantarell, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, "Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace;
+  --font-outlier: var(--font-mono);
+
+  --radius-control: 6px; --radius-group: 10px; --radius-window: 12px; --radius-card: 10px; --radius-pill: 999px; --rule-hair: 1px;
+  --shadow-card: none;
+  --shadow-control: 0 0.5px 1px rgb(0 0 0 / 0.16), 0 0 0 0.5px rgb(0 0 0 / 0.1);
+  --shadow-popover: 0 10px 32px rgb(0 0 0 / 0.18), 0 0 0 0.5px rgb(0 0 0 / 0.14);
+  --tracking-display: -0.01em;
+  --control-h: 24px; --control-h-lg: 28px; --row-h: 28px;
+}
+
+/* The user's macOS accent colour, where the web view exposes it. */
+@supports (color: -apple-system-control-accent) {
+  :root { --color-accent: -apple-system-control-accent; }
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-paper: #2c2c2e;
+    --color-paper-2: #1e1e1f;
+    --color-paper-3: #3a3a3c;
+    --color-sidebar: #28282a;
+    --color-ink: rgb(255 255 255 / 0.86);
+    --color-ink-2: rgb(255 255 255 / 0.58);
+    --color-muted: rgb(255 255 255 / 0.4);
+    --color-rule: rgb(255 255 255 / 0.09);
+    --color-rule-strong: rgb(255 255 255 / 0.16);
+    --color-hover: rgb(255 255 255 / 0.06);
+    --color-selection-inactive: rgb(255 255 255 / 0.1);
+    --color-scrim: rgb(0 0 0 / 0.45);
+    --color-accent: #0a84ff;
+    --color-error: #ff6961;
+    --color-error-ink: #1e1e1f;
+    --color-success: #30d158;
+    --color-warning: #ffb340;
+    --color-warning-soft: rgb(255 159 10 / 0.16);
+    --color-toast: rgb(60 60 62 / 0.95);
+    --color-thumb: #e8e8e8;
+    --shadow-control: 0 0.5px 1px rgb(0 0 0 / 0.4), 0 0 0 0.5px rgb(255 255 255 / 0.08);
+    --shadow-popover: 0 10px 32px rgb(0 0 0 / 0.5), 0 0 0 0.5px rgb(255 255 255 / 0.12);
+  }
+  @supports (color: -apple-system-control-accent) {
+    :root { --color-accent: -apple-system-control-accent; }
+  }
+}

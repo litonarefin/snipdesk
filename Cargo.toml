@@ -1,0 +1,15 @@
+[workspace]
+resolver = "2"
+members = ["core", "keyhook", "desktop/src-tauri"]
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+# Smallest download: optimize for size and drop unwinding tables.
+opt-level = "z"
+panic = "abort"
+
+# The keystroke matcher and template engine run on every key: keep them optimized for speed.
+[profile.release.package.expand_core]
+opt-level = 3

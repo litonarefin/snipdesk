@@ -1,0 +1,30 @@
+/* Hallmark · shape: app screen · genre: modern-minimal · theme: custom (macOS native) · redesign: full · popups share styles.css tokens */
+body { user-select: none; }
+.popup { display: flex; flex-direction: column; height: 100vh; background: var(--color-paper); border-radius: var(--radius-window); overflow: hidden; }
+.popup-search { display: flex; align-items: center; gap: var(--space-sm); padding: var(--space-sm) var(--space-md); border-bottom: 1px solid var(--color-rule); }
+.popup-search input { flex: 1; border: 0; outline: none; background: transparent; color: var(--color-ink); font-size: var(--text-xl); }
+.search-icon { width: 18px; height: 18px; color: var(--color-ink-2); }
+.popup-list { flex: 1; overflow-y: auto; padding: var(--space-2xs); }
+.result { display: grid; cursor: default; grid-template-columns: 26px 1fr auto; gap: var(--space-3xs) var(--space-sm); align-items: center; padding: var(--space-xs) var(--space-sm); border-radius: 9px; cursor: pointer; }
+.result.active { background: var(--color-accent); color: var(--color-accent-ink); }
+.result.active .summary { color: inherit; opacity: 0.8; }
+.result .emoji .group-icon { margin: 0 auto; }
+.result .emoji { grid-row: span 2; text-align: center; }
+.result .title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.result .summary { grid-column: 2 / 4; color: var(--color-muted); font-size: var(--text-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.popup-foot { display: flex; gap: var(--space-md); padding: var(--space-xs) var(--space-md); border-top: 1px solid var(--color-rule); color: var(--color-muted); font-size: var(--text-xs); }
+.popup-foot b { color: var(--color-ink-2); font-weight: 600; }
+.form-page { padding: var(--space-lg); display: flex; flex-direction: column; gap: var(--space-md); height: 100vh; overflow-y: auto; background: var(--color-paper-2); }
+.form-page h2 { margin: 0; font-size: var(--text-xl); }
+.form-field { display: flex; flex-direction: column; gap: var(--space-xs); }
+.form-field > span { font-weight: 500; color: var(--color-ink); }
+.checks { display: flex; flex-wrap: wrap; gap: var(--space-xs) var(--space-md); }
+.floating-head { display: flex; align-items: center; gap: var(--space-xs); padding: var(--space-xs); border-bottom: 1px solid var(--color-rule); overflow-x: auto; }
+.floating-head .on { background: var(--color-selection-inactive); }
+.floating-list { flex: 1; overflow-y: auto; padding: var(--space-2xs); display: flex; flex-direction: column; gap: var(--space-2xs); }
+.floating-item { text-align: left; border: 1px solid var(--color-rule); background: var(--color-paper-2); border-radius: 9px; padding: var(--space-xs) var(--space-sm); }
+.floating-item:hover { background: var(--color-hover); }
+.floating-item:active { background: var(--color-selection-inactive); }
+.floating-item:focus-visible, .result:focus-visible { outline: 3px solid var(--color-focus); }
+.floating-item .title { font-weight: 600; display: block; }
+.floating-item .summary { color: var(--color-muted); font-size: var(--text-sm); display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

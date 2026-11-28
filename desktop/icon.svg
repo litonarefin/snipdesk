@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-label="SnipDesk">
+  <title>SnipDesk</title>
+  <defs>
+    <linearGradient id="snipdesk-bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3B8BFF"/>
+      <stop offset="1" stop-color="#0A5BD9"/>
+    </linearGradient>
+    <linearGradient id="snipdesk-sheen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.18"/>
+      <stop offset="0.45" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <!-- macOS icon grid: 824x824 body, 100px margin, continuous-corner radius about 185 -->
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#snipdesk-bg)"/>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#snipdesk-sheen)"/>
+  <!-- the abbreviation: short and quiet -->
+  <rect x="252" y="318" width="168" height="68" rx="34" fill="#FFFFFF" fill-opacity="0.55"/>
+  <!-- the expansion: longer lines -->
+  <rect x="252" y="478" width="520" height="68" rx="34" fill="#FFFFFF"/>
+  <rect x="252" y="638" width="380" height="68" rx="34" fill="#FFFFFF"/>
+  <!-- the caret where typing continues -->
+  <rect x="682" y="612" width="44" height="120" rx="22" fill="#FFFFFF"/>
+</svg>

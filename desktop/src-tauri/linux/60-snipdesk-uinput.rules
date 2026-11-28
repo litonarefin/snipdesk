@@ -1,0 +1,2 @@
+# Lets members of the "input" group create virtual keyboards, which SnipDesk uses to type expansions.
+KERNEL=="uinput", GROUP="input", MODE="0660", OPTIONS+="static_node=uinput"
