@@ -8,6 +8,7 @@ use chacha20poly1305::{ChaCha20Poly1305, Key, Nonce};
 const MAGIC: &[u8] = b"XTENC1";
 const SALT_LEN: usize = 16;
 const NONCE_LEN: usize = 12;
+const TAG_LEN: usize = 16;
 
 pub fn is_encrypted(bytes: &[u8]) -> bool {
     bytes.starts_with(MAGIC)
@@ -35,7 +36,7 @@ pub fn encrypt(plain: &[u8], password: &str) -> Result<Vec<u8>, String> {
 
 pub fn decrypt(bytes: &[u8], password: &str) -> Result<Vec<u8>, String> {
     let rest = bytes.strip_prefix(MAGIC).ok_or("This file is not encrypted.")?;
-    if rest.len() < SALT_LEN + NONCE_LEN {
+    if rest.len() < SALT_LEN + NONCE_LEN + TAG_LEN {
         return Err("The encrypted file is damaged.".into());
     }
     let (salt, rest) = rest.split_at(SALT_LEN);
@@ -57,5 +58,11 @@ mod tests {
         assert_ne!(encrypt(b"x", "pw").unwrap(), encrypt(b"x", "pw").unwrap()); // fresh salt + nonce
         assert!(encrypt(b"x", "").is_err());
         assert!(decrypt(b"XTENC1short", "pw").is_err());
+    }
+
+    #[test]
+    fn short_data_is_reported_as_damaged_not_wrong_password() {
+        let short = [MAGIC, &[0u8; SALT_LEN + NONCE_LEN + 5]].concat();
+        assert_eq!(decrypt(&short, "pw").unwrap_err(), "The encrypted file is damaged.");
     }
 }

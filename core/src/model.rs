@@ -381,9 +381,12 @@ impl AppScope {
 
 impl Library {
     /// Starter content shown on first launch.
+    /// Ids are fixed so two fresh installs share the same samples instead of clashing in folder sync.
     pub fn samples() -> Self {
-        let general = Group::new("General", "blue");
-        let work = Group::new("Work", "orange");
+        let mut general = Group::new("General", "blue");
+        general.id = Uuid::from_u128(0x5d1b_0000_0000_4000_8000_0000_0000_0001);
+        let mut work = Group::new("Work", "orange");
+        work.id = Uuid::from_u128(0x5d1b_0000_0000_4000_8000_0000_0000_0002);
         let mut thx = Snippet::new(
             &work,
             "Thanks reply",
@@ -399,6 +402,11 @@ impl Library {
             Snippet::new(&work, "Due next week", "due", "Due: {date+5bd:EEEE, MMM d}", TriggerMode::Space),
             thx,
         ];
+        let snippets = snippets
+            .into_iter()
+            .zip(1u128..)
+            .map(|(s, n)| Snippet { id: Uuid::from_u128(0x5d1b_0000_0000_4000_8000_0001_0000_0000 + n), ..s })
+            .collect();
         Library {
             settings: Settings::default(),
             groups: vec![general, work],

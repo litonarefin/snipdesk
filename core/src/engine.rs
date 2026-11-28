@@ -33,6 +33,9 @@ pub struct Engine {
     stats: Stats,
     matcher: Matcher,
     password: Option<String>,
+    /// Set when the password changed since the shared copy was last written: holds the password
+    /// that copy was written with, so the next sync can read it and must rewrite it.
+    remote_written_with: Option<Option<String>>,
 }
 
 pub fn now_secs() -> i64 {
@@ -55,7 +58,7 @@ impl Engine {
         // Stats are a convenience: a corrupt file must not block expansion.
         let stats = store::read_json::<Stats>(&dir.join(STATS_FILE), None).ok().flatten().unwrap_or_default();
         let password = password.filter(|_| store::is_encrypted_file(&path)).map(str::to_string);
-        Ok(Engine { dir: dir.to_path_buf(), library, stats, matcher: Matcher::default(), password })
+        Ok(Engine { dir: dir.to_path_buf(), library, stats, matcher: Matcher::default(), password, remote_written_with: None })
     }
 
     pub fn is_locked_file(dir: &Path) -> bool {
@@ -124,7 +127,10 @@ impl Engine {
         if password.as_deref() == Some("") {
             return Err("The password can't be empty.".into());
         }
-        self.password = password;
+        let previous = std::mem::replace(&mut self.password, password);
+        if self.remote_written_with.is_none() {
+            self.remote_written_with = Some(previous);
+        }
         self.save()
     }
 
@@ -221,10 +227,12 @@ impl Engine {
 
     /// Replaces the library with a backup file (the current library is backed up first).
     pub fn restore_backup(&mut self, path: &Path) -> Result<(), String> {
-        let lib = store::read_json::<Library>(path, self.password.as_deref())?.ok_or("Backup not found.")?;
+        let mut lib = store::read_json::<Library>(path, self.password.as_deref())?.ok_or("Backup not found.")?;
         store::validate(&lib)?;
         self.backup_now()?;
+        mark_restored(&self.library, &mut lib, now_secs());
         self.library = lib;
+        self.matcher.reset();
         self.save()
     }
 
@@ -237,15 +245,21 @@ impl Engine {
     /// Returns true when the local library changed.
     pub fn sync(&mut self) -> Result<bool, String> {
         let Some(remote_path) = self.sync_file() else { return Ok(false) };
-        let remote = store::read_json::<Library>(&remote_path, self.password.as_deref())?;
+        let remote = match &self.remote_written_with {
+            // The shared copy may still use the old password (or none); fall back to the current one.
+            Some(old) => store::read_json::<Library>(&remote_path, old.as_deref())
+                .or_else(|_| store::read_json::<Library>(&remote_path, self.password.as_deref()))?,
+            None => store::read_json::<Library>(&remote_path, self.password.as_deref())?,
+        };
         let merged = match &remote {
             Some(r) => sync::merge(&self.library, r),
             None => self.library.clone(),
         };
         store::validate(&merged)?;
         let changed = merged != self.library;
-        if remote.as_ref().is_none_or(|r| !same_content(r, &merged)) {
+        if self.remote_written_with.is_some() || remote.as_ref().is_none_or(|r| !same_content(r, &merged)) {
             store::write_json(&remote_path, &merged, self.password.as_deref())?;
+            self.remote_written_with = None;
         }
         if changed {
             self.library = merged;
@@ -266,8 +280,42 @@ fn same_content(a: &Library, b: &Library) -> bool {
     a.groups == b.groups && a.snippets == b.snippets && a.trash == b.trash && a.tombstones == b.tombstones
 }
 
-/// Sets `modified = now` on snippets and groups that differ from the previous version.
+/// Makes a restored backup win the next folder sync: everything in it is stamped `now`, and what was
+/// live before but isn't in the backup gets a tombstone (or, if the backup has it in the trash, a fresh
+/// deletion time) so the shared copy can't bring it back.
+fn mark_restored(before: &Library, restored: &mut Library, now: i64) {
+    for s in &mut restored.snippets {
+        s.modified = now;
+    }
+    for g in &mut restored.groups {
+        g.modified = now;
+    }
+    for s in &before.snippets {
+        if restored.snippet(s.id).is_some() {
+            continue;
+        }
+        match restored.trash.iter_mut().find(|t| t.snippet.id == s.id) {
+            Some(t) => t.deleted_at = now,
+            None => {
+                restored.tombstones.insert(s.id, now);
+            }
+        }
+    }
+    for g in &before.groups {
+        if restored.group(g.id).is_none() {
+            restored.tombstones.insert(g.id, now);
+        }
+    }
+}
+
+/// Sets `modified = now` on snippets and groups that differ from the previous version, and leaves a
+/// tombstone for groups that were removed so folder sync doesn't bring them back.
 fn stamp_changes(old: &Library, new: &mut Library, now: i64) {
+    for g in &old.groups {
+        if new.group(g.id).is_none() {
+            new.tombstones.insert(g.id, now);
+        }
+    }
     for s in &mut new.snippets {
         let changed = old.snippet(s.id).is_none_or(|o| {
             let mut o = o.clone();
@@ -385,5 +433,90 @@ mod tests {
         assert_eq!(engine.library().trash.len(), 1);
         engine.restore(id).unwrap();
         assert!(engine.library().snippet(id).is_some());
+    }
+
+    fn synced_engine(dir: &Path, shared: &Path) -> Engine {
+        let mut e = Engine::open(dir, None).unwrap();
+        let mut lib = e.library().clone();
+        lib.settings.sync_folder = Some(shared.display().to_string());
+        e.set_library(lib).unwrap();
+        e
+    }
+
+    #[test]
+    fn two_fresh_installs_sync() {
+        let shared = tempfile::tempdir().unwrap();
+        let (a_dir, b_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let mut a = synced_engine(a_dir.path(), shared.path());
+        let mut b = synced_engine(b_dir.path(), shared.path());
+        a.sync().unwrap();
+        b.sync().unwrap();
+        assert_eq!(b.library().snippets.len(), Library::samples().snippets.len());
+    }
+
+    #[test]
+    fn deleted_group_does_not_come_back_through_sync() {
+        let shared = tempfile::tempdir().unwrap();
+        let (a_dir, b_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let mut a = synced_engine(a_dir.path(), shared.path());
+        let mut b = synced_engine(b_dir.path(), shared.path());
+        a.sync().unwrap();
+        b.sync().unwrap();
+        let mut lib = a.library().clone();
+        let work = lib.groups[1].id;
+        let fallback = lib.groups[0].id;
+        lib.groups.retain(|g| g.id != work);
+        for s in &mut lib.snippets {
+            s.group_id = fallback;
+        }
+        a.set_library(lib).unwrap();
+        a.sync().unwrap();
+        b.sync().unwrap();
+        a.sync().unwrap();
+        assert!(a.library().group(work).is_none());
+        assert!(b.library().group(work).is_none());
+    }
+
+    #[test]
+    fn restored_backup_wins_the_next_sync() {
+        let shared = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let mut a = synced_engine(dir.path(), shared.path());
+        a.sync().unwrap();
+        let backup = a.backup_now().unwrap();
+        let original = a.library().snippets[0].body.clone();
+        let mut lib = a.library().clone();
+        lib.snippets[0].body = "after backup".into();
+        let extra = crate::model::Snippet::new(&lib.groups[0], "Extra", "extra", "x", crate::model::TriggerMode::Space);
+        let extra_id = extra.id;
+        lib.snippets.push(extra);
+        lib.groups.push(crate::model::Group::new("Later", "red"));
+        a.set_library(lib).unwrap();
+        a.sync().unwrap();
+
+        a.restore_backup(&backup).unwrap();
+        a.sync().unwrap();
+        assert_eq!(a.library().snippets[0].body, original);
+        assert!(a.library().snippet(extra_id).is_none());
+        assert!(a.library().groups.iter().all(|g| g.name != "Later"));
+    }
+
+    #[test]
+    fn setting_or_changing_the_password_rewrites_the_shared_copy() {
+        let shared = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let mut a = synced_engine(dir.path(), shared.path());
+        a.sync().unwrap();
+        let remote = a.sync_file().unwrap();
+        assert!(!store::is_encrypted_file(&remote));
+        a.set_password(Some("pw".into())).unwrap();
+        a.sync().unwrap();
+        assert!(store::is_encrypted_file(&remote));
+        a.set_password(Some("pw2".into())).unwrap();
+        a.sync().unwrap();
+        assert!(store::read_json::<Library>(&remote, Some("pw2")).is_ok());
+        a.set_password(None).unwrap();
+        a.sync().unwrap();
+        assert!(!store::is_encrypted_file(&remote));
     }
 }

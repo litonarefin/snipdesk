@@ -2,6 +2,7 @@
 //! Last writer wins per snippet/group using `modified`; deletions travel as trash entries and tombstones.
 
 use crate::model::{Library, Snippet, Trashed};
+use crate::store;
 use std::collections::HashMap;
 use uuid::Uuid;
 
@@ -31,15 +32,18 @@ pub fn merge(local: &Library, remote: &Library) -> Library {
         .collect::<Vec<Snippet>>();
 
     let live: std::collections::HashSet<Uuid> = snippets.iter().map(|s| s.id).collect();
-    let trash = deleted
+    let mut trash: Vec<Trashed> = deleted
         .into_values()
         .filter(|t| !live.contains(&t.snippet.id) && !tombstones.contains_key(&t.snippet.id))
         .cloned()
         .collect();
 
-    let mut groups = newest(&local.groups, &remote.groups, |g| g.id, |g| g.modified);
+    // Groups share the tombstone map with snippets (ids never collide); a deletion wins unless edited later.
+    let all_groups = newest(&local.groups, &remote.groups, |g| g.id, |g| g.modified);
+    let mut groups: Vec<_> =
+        all_groups.iter().filter(|g| tombstones.get(&g.id).is_none_or(|at| g.modified > *at)).cloned().collect();
     if groups.is_empty() {
-        groups = local.groups.clone();
+        groups = if all_groups.is_empty() { local.groups.clone() } else { all_groups };
     }
     let fallback = groups[0].id;
     let group_ids: std::collections::HashSet<Uuid> = groups.iter().map(|g| g.id).collect();
@@ -53,7 +57,63 @@ pub fn merge(local: &Library, remote: &Library) -> Library {
         })
         .collect();
 
-    Library { settings: local.settings.clone(), groups, snippets, trash, tombstones }
+    let mut merged = Library { settings: local.settings.clone(), groups, snippets, trash: Vec::new(), tombstones };
+    trash.extend(resolve_abbreviation_clashes(&mut merged));
+    merged.trash = trash;
+    merged
+}
+
+/// Two devices can give different snippets the same abbreviation. The newer snippet (by `modified`,
+/// then by id so both devices agree) keeps it; the other loses that abbreviation, and goes to the
+/// trash if it has nothing left to trigger it. Returns the snippets moved to the trash.
+fn resolve_abbreviation_clashes(lib: &mut Library) -> Vec<Trashed> {
+    let mut order: Vec<usize> = (0..lib.snippets.len()).collect();
+    order.sort_by(|&a, &b| {
+        let (a, b) = (&lib.snippets[a], &lib.snippets[b]);
+        b.modified.cmp(&a.modified).then(a.id.cmp(&b.id))
+    });
+    // Typed key -> `modified` of the snippet that keeps it.
+    let mut taken: HashMap<String, i64> = HashMap::new();
+    let mut kept: Vec<(Vec<String>, i64)> = vec![(Vec::new(), 0); lib.snippets.len()];
+    for i in order {
+        let s = &lib.snippets[i];
+        let mut lost_to = i64::MIN;
+        let abbreviations = s
+            .abbreviations
+            .iter()
+            .filter(|a| {
+                if a.trim().is_empty() {
+                    return true;
+                }
+                match taken.get(&store::typed_key(lib, s.group_id, a)) {
+                    Some(&winner) => {
+                        lost_to = lost_to.max(winner);
+                        false
+                    }
+                    None => {
+                        taken.insert(store::typed_key(lib, s.group_id, a), s.modified);
+                        true
+                    }
+                }
+            })
+            .cloned()
+            .collect();
+        kept[i] = (abbreviations, lost_to);
+    }
+    let mut trashed = Vec::new();
+    let snippets = std::mem::take(&mut lib.snippets);
+    for (mut s, (abbreviations, lost_to)) in snippets.into_iter().zip(kept) {
+        if abbreviations.len() == s.abbreviations.len() {
+            lib.snippets.push(s);
+        } else if abbreviations.iter().all(|a| a.trim().is_empty()) && s.hotkey.is_none() {
+            // Deleted as of the winner's edit, so every device produces the same trash entry.
+            trashed.push(Trashed { deleted_at: lost_to.max(s.modified), snippet: s });
+        } else {
+            s.abbreviations = abbreviations;
+            lib.snippets.push(s);
+        }
+    }
+    trashed
 }
 
 /// Union by id, keeping the copy with the larger `modified` (local wins ties). Local order first.
@@ -75,7 +135,6 @@ fn newest<T: Clone>(local: &[T], remote: &[T], id: impl Fn(&T) -> Uuid, modified
 mod tests {
     use super::*;
     use crate::model::{Snippet, TriggerMode};
-    use crate::store;
 
     #[test]
     fn newer_edit_wins_and_new_items_are_added() {
@@ -122,5 +181,68 @@ mod tests {
         assert!(merged.snippet(id).is_none());
         assert!(merged.trash.is_empty());
         assert!(merged.tombstones.contains_key(&id));
+    }
+
+    #[test]
+    fn two_fresh_installs_merge_cleanly() {
+        let merged = merge(&Library::samples(), &Library::samples());
+        assert_eq!(merged.snippets.len(), Library::samples().snippets.len());
+        assert_eq!(merged.groups.len(), Library::samples().groups.len());
+        assert_eq!(store::validate(&merged), Ok(()));
+    }
+
+    #[test]
+    fn abbreviation_clash_keeps_newer_and_is_the_same_on_both_devices() {
+        let base = Library::samples();
+        let mut a = base.clone();
+        let mut b = base.clone();
+        let mut old = Snippet::new(&a.groups[0], "Old", "addr", "old", TriggerMode::Space);
+        old.modified = 10;
+        a.snippets.push(old.clone());
+        let mut new = Snippet::new(&b.groups[0], "New", "addr", "new", TriggerMode::Space);
+        new.abbreviations.push("home".into());
+        new.modified = 20;
+        b.snippets.push(new.clone());
+        // A snippet keeps its other abbreviations when only one clashes.
+        let mut partial = Snippet::new(&b.groups[0], "Partial", "today", "p", TriggerMode::Space);
+        partial.abbreviations.push("tdy".into());
+        partial.modified = 30;
+        b.snippets.push(partial.clone());
+
+        for merged in [merge(&a, &b), merge(&b, &a)] {
+            assert_eq!(store::validate(&merged), Ok(()));
+            assert_eq!(merged.snippet(new.id).unwrap().abbreviations, ["addr", "home"]);
+            assert!(merged.snippet(old.id).is_none());
+            assert!(merged.trash.iter().any(|t| t.snippet.id == old.id));
+            // "today" belongs to the sample (older, modified 0)... newer wins, so the sample loses it.
+            assert_eq!(merged.snippet(partial.id).unwrap().abbreviations, ["today", "tdy"]);
+            assert!(merged.snippet(base.snippets[0].id).is_none());
+        }
+        let ids = |l: &Library| {
+            let mut v: Vec<Uuid> = l.snippets.iter().map(|s| s.id).collect();
+            v.sort();
+            v
+        };
+        assert_eq!(ids(&merge(&a, &b)), ids(&merge(&b, &a)));
+    }
+
+    #[test]
+    fn deleted_groups_stay_deleted() {
+        let base = Library::samples();
+        let work = base.groups[1].id;
+        let mut local = base.clone();
+        local.groups.retain(|g| g.id != work);
+        for s in &mut local.snippets {
+            s.group_id = base.groups[0].id;
+        }
+        local.tombstones.insert(work, 5);
+        for merged in [merge(&local, &base), merge(&base, &local)] {
+            assert!(merged.group(work).is_none());
+            assert_eq!(store::validate(&merged), Ok(()));
+        }
+        // A group edited after the deletion survives it.
+        let mut edited = base.clone();
+        edited.groups[1].modified = 6;
+        assert!(merge(&local, &edited).group(work).is_some());
     }
 }

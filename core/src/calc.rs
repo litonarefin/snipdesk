@@ -3,9 +3,12 @@
 
 use std::collections::HashMap;
 
+/// Deepest nesting of `(`, unary `-` and `^` allowed; deeper input would overflow the stack.
+const MAX_DEPTH: usize = 64;
+
 pub fn eval(expr: &str, vars: &HashMap<String, String>) -> Result<f64, String> {
     let tokens = tokenize(expr)?;
-    let mut parser = Parser { tokens: &tokens, pos: 0, vars };
+    let mut parser = Parser { tokens: &tokens, pos: 0, vars, depth: 0 };
     let value = parser.expr()?;
     if parser.pos != tokens.len() {
         return Err(format!("Unexpected “{}” in calculation.", tokens[parser.pos]));
@@ -82,6 +85,7 @@ struct Parser<'a> {
     tokens: &'a [Token],
     pos: usize,
     vars: &'a HashMap<String, String>,
+    depth: usize,
 }
 
 impl Parser<'_> {
@@ -128,16 +132,27 @@ impl Parser<'_> {
     fn power(&mut self) -> Result<f64, String> {
         let base = self.unary()?;
         if self.eat('^') {
-            return Ok(base.powf(self.power()?));
+            return Ok(base.powf(self.nested(Self::power)?));
         }
         Ok(base)
     }
 
     fn unary(&mut self) -> Result<f64, String> {
         if self.eat('-') {
-            return Ok(-self.unary()?);
+            return Ok(-self.nested(Self::unary)?);
         }
         self.atom()
+    }
+
+    /// Runs one recursive step (parentheses, unary minus, powers), refusing input nested too deeply.
+    fn nested(&mut self, step: fn(&mut Self) -> Result<f64, String>) -> Result<f64, String> {
+        if self.depth >= MAX_DEPTH {
+            return Err("Calculation is nested too deeply.".into());
+        }
+        self.depth += 1;
+        let value = step(self);
+        self.depth -= 1;
+        value
     }
 
     fn atom(&mut self) -> Result<f64, String> {
@@ -154,7 +169,7 @@ impl Parser<'_> {
             }
             Some(Token::Op('(')) => {
                 self.pos += 1;
-                let v = self.expr()?;
+                let v = self.nested(Self::expr)?;
                 if !self.eat(')') {
                     return Err("Missing “)” in calculation.".into());
                 }
@@ -200,5 +215,16 @@ mod tests {
         assert_eq!(format_number(3.0), "3");
         assert_eq!(format_number(2.5), "2.5");
         assert_eq!(format_number(1.0 / 3.0), "0.333333");
+    }
+
+    #[test]
+    fn deep_nesting_is_an_error_not_a_crash() {
+        let minus = "-".repeat(200_000) + "1";
+        assert!(eval(&minus, &vars()).is_err());
+        let parens = "(".repeat(200_000) + "1" + &")".repeat(200_000);
+        assert!(eval(&parens, &vars()).is_err());
+        let powers = "2^".repeat(200_000) + "1";
+        assert!(eval(&powers, &vars()).is_err());
+        assert_eq!(eval("((((-(-1)))))", &vars()).unwrap(), 1.0);
     }
 }

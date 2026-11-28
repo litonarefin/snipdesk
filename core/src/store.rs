@@ -5,11 +5,12 @@ use crate::model::{Group, Library, Trashed};
 use serde::{de::DeserializeOwned, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::fs;
+use std::io::Write;
 use std::path::Path;
 use uuid::Uuid;
 
 /// The text a user actually types for an abbreviation (group prefix + abbreviation), for comparisons.
-fn typed_key(lib: &Library, group_id: Uuid, abbr: &str) -> String {
+pub(crate) fn typed_key(lib: &Library, group_id: Uuid, abbr: &str) -> String {
     let prefix = lib.group(group_id).map_or("", |g| g.prefix.as_str());
     format!("{prefix}{}", abbr.trim()).to_lowercase()
 }
@@ -78,8 +79,19 @@ pub fn write_json<T: Serialize>(path: &Path, value: &T, password: Option<&str>) 
         None => text,
     };
     let tmp = path.with_extension("tmp");
-    fs::write(&tmp, bytes).map_err(|e| format!("Couldn't write {}: {e}", tmp.display()))?;
-    fs::rename(&tmp, path).map_err(|e| format!("Couldn't save {}: {e}", path.display()))
+    let write = |tmp: &Path| -> std::io::Result<()> {
+        let mut file = fs::File::create(tmp)?;
+        file.write_all(&bytes)?;
+        file.sync_all() // the data must be on disk before the rename makes it the real file
+    };
+    write(&tmp).map_err(|e| format!("Couldn't write {}: {e}", tmp.display()))?;
+    fs::rename(&tmp, path).map_err(|e| format!("Couldn't save {}: {e}", path.display()))?;
+    // Persist the rename itself; best effort, since not every file system allows syncing a folder.
+    #[cfg(unix)]
+    if let Some(dir) = path.parent() {
+        let _ = fs::File::open(dir).and_then(|d| d.sync_all());
+    }
+    Ok(())
 }
 
 /// Returns `current` plus the snippets of `incoming`, matching groups by name and skipping
