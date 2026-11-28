@@ -440,4 +440,5 @@ button.app-chip:focus-visible { outline: 3px solid var(--color-focus); }
 
 /* Permission notice: one row per missing permission, each with its own Open button. */
 .banner-title { font-weight: 600; }
-.perm-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); margin-top: var(--space-2xs); }
+.link-btn { border: 0; padding: 0; background: none; font: inherit; color: var(--color-accent); cursor: pointer; }
+.link-btn:hover { text-decoration: underline; }

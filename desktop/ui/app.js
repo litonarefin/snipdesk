@@ -196,16 +196,18 @@ function renderSidebar() {
 const PERMISSION_POLL_MS = 2000;
 let permissionPoll = null;
 
-/** What still blocks expansion: missing permissions (by their System Settings names), or nothing. */
+/** What still blocks expansion: missing permissions (by their System Settings names), in the order to grant them. */
 function accessState() {
   const p = state.snap.permissions;
   if (p.listening) return { ready: true, missing: [] };
   const missing = [];
-  if (!p.listen) missing.push({ which: "listen", name: p.listenName, why: "lets SnipDesk see the abbreviations you type" });
-  if (!p.inject) missing.push({ which: "inject", name: p.injectName, why: "lets SnipDesk type and paste the expansion" });
+  // Device Control / Accessibility applies at once; Input Monitoring needs a relaunch, so it goes last.
+  if (!p.inject) missing.push({ which: "inject", name: p.injectName, why: "Lets SnipDesk type and paste the expansion." });
+  if (!p.listen) missing.push({ which: "listen", name: p.listenName, why: "Lets SnipDesk see the abbreviations you type. Takes effect after a relaunch." });
   return { ready: false, missing };
 }
 
+/** One step at a time: the first missing permission with a single action, or a relaunch to finish. */
 function renderBanner() {
   const banner = $("#banner");
   const p = state.snap.permissions;
@@ -213,25 +215,25 @@ function renderBanner() {
   banner.hidden = ready;
   watchPermissions(!ready);
   if (ready) return;
-  const mac = state.snap.platform === "macos";
-  // Granted but the keyboard monitor isn't running yet: macOS applies Input Monitoring after a relaunch.
-  const body = mac && missing.length
-    ? h("div", { class: "grow" },
-        h("div", { class: "banner-title" }, "SnipDesk needs access in System Settings → Privacy & Security"),
-        ...missing.map((m) => h("div", { class: "perm-row" },
-          h("span", {}, h("b", {}, m.name), ` ${m.why}.`),
-          h("button", { class: "btn small", onclick: () => invoke("open_permission_settings", { which: m.which }) }, `Open ${m.name}`))),
-        h("div", { class: "sub" }, "Already switched on? Click Reset Access, switch SnipDesk on again, then Relaunch."))
-    : h("div", { class: "grow" },
-        h("div", { class: "banner-title" }, mac ? "Access is allowed. Relaunch SnipDesk to start expanding." : (state.snap.listenerError || p.hint || "SnipDesk can't read the keyboard yet.")));
-  const actions = mac
-    ? [missing.length ? h("button", { class: "btn small", onclick: async () => {
-         try { await invoke("reset_permissions"); toast(`Access reset. Switch SnipDesk on again in ${missing[0].name}.`); invoke("open_permission_settings", { which: missing[0].which }); }
-         catch (e) { toast(`${e}`, true); }
-       } }, "Reset Access") : null,
-       h("button", { class: "btn small primary", onclick: () => invoke("relaunch") }, "Relaunch")]
-    : [h("button", { class: "btn small", onclick: () => invoke("relaunch") }, "Relaunch")];
-  fill(banner, icon("warning"), body, ...actions);
+  const relaunch = h("button", { class: "btn small", onclick: () => invoke("relaunch") }, "Relaunch");
+  if (state.snap.platform !== "macos") {
+    return fill(banner, icon("warning"), h("div", { class: "grow banner-title" }, state.snap.listenerError || p.hint || "SnipDesk can't read the keyboard yet."), relaunch);
+  }
+  if (!missing.length) {
+    return fill(banner, icon("warning"), h("div", { class: "grow banner-title" }, "Access is allowed. Relaunch SnipDesk to start expanding."),
+      h("button", { class: "btn small primary", onclick: () => invoke("relaunch") }, "Relaunch"));
+  }
+  const step = missing[0];
+  const resetLink = h("button", { class: "link-btn", onclick: async () => {
+    try { await invoke("reset_permissions"); toast("Access reset. Switch SnipDesk on again."); invoke("open_permission_settings", { which: step.which }); }
+    catch (e) { toast(`${e}`, true); }
+  } }, "Reset access");
+  fill(banner, icon("warning"),
+    h("div", { class: "grow" },
+      h("div", { class: "banner-title" }, `Step ${step.which === "inject" ? 1 : 2} of 2: Allow ${step.name}`),
+      h("div", { class: "sub" }, step.why, " Already switched on? ", resetLink, " and switch it on again.")),
+    step.which === "listen" ? relaunch : null,
+    h("button", { class: "btn small primary", onclick: () => invoke("open_permission_settings", { which: step.which }) }, `Open ${step.name}`));
 }
 
 /** While access is missing, re-check every few seconds so the notice updates as soon as it's granted. */
