@@ -8,6 +8,8 @@ body { user-select: none; }
 .result { display: grid; cursor: default; grid-template-columns: 26px 1fr auto; gap: var(--space-3xs) var(--space-sm); align-items: center; padding: var(--space-xs) var(--space-sm); border-radius: 9px; cursor: pointer; }
 .result.active { background: var(--color-accent); color: var(--color-accent-ink); }
 .result.active .summary { color: inherit; opacity: 0.8; }
+/* Keep the abbreviation chip readable on the highlighted row. */
+.result.active .keycap { background: color-mix(in srgb, var(--color-accent-ink) 22%, transparent); color: var(--color-accent-ink); border-color: transparent; }
 .result .emoji .group-icon { margin: 0 auto; }
 .result .emoji { grid-row: span 2; text-align: center; }
 .result .title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
