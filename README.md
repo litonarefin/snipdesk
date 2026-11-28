@@ -24,6 +24,8 @@
   <a href="#build-from-source"><b>Build from source</b></a>
 </p>
 
+https://github.com/user-attachments/assets/f1c58547-ab03-4bb4-8c03-70003ff79fe0
+
 ## Install
 
 Download the installer for your system from [Releases](https://github.com/litonarefin/snipdesk/releases): `.dmg` for macOS (Apple silicon and Intel), `.msi` or `.exe` for Windows, and `.deb`, `.rpm` or `.AppImage` for Linux.
