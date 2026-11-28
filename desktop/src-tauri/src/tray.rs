@@ -91,6 +91,9 @@ pub fn show_main(app: &AppHandle) {
         built.map_err(|e| eprintln!("SnipDesk: couldn't open the main window: {e}")).ok()
     });
     if let Some(window) = window {
+        // While the main window is open SnipDesk is a regular app: in the Dock and ⌘Tab.
+        #[cfg(target_os = "macos")]
+        let _ = app.set_activation_policy(tauri::ActivationPolicy::Regular);
         let _ = window.show();
         let _ = window.unminimize();
         let _ = window.set_focus();

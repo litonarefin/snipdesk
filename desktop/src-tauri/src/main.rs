@@ -74,6 +74,11 @@ fn main() {
             Ok(())
         })
         .on_window_event(|window, event| {
+            // Without the main window SnipDesk lives only in the menu bar again (off the Dock and ⌘Tab).
+            #[cfg(target_os = "macos")]
+            if matches!(event, WindowEvent::Destroyed) && window.label() == tray::MAIN {
+                let _ = window.app_handle().set_activation_policy(tauri::ActivationPolicy::Accessory);
+            }
             // Closing a window keeps SnipDesk running in the tray.
             if let WindowEvent::CloseRequested { api, .. } = event {
                 // The main window is destroyed to free its webview; popups are hidden for reuse.
