@@ -1,6 +1,7 @@
 // Hide the console window on Windows release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod autostart;
 mod background;
 mod commands;
 mod expander;
@@ -14,11 +15,8 @@ mod tray;
 use expand_core::{store, Engine};
 use state::AppState;
 use tauri::{Manager, WindowEvent};
-use tauri_plugin_autostart::MacosLauncher;
 use tauri_plugin_deep_link::DeepLinkExt;
 
-/// Passed by the autostart entry so login launches stay in the tray.
-const HIDDEN_FLAG: &str = "--hidden";
 
 fn main() {
     tauri::Builder::default()
@@ -33,7 +31,6 @@ fn main() {
             }
         }))
         .plugin(tauri_plugin_deep_link::init())
-        .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec![HIDDEN_FLAG])))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().with_handler(hotkeys::handle).build())
         .setup(|app| {
@@ -51,6 +48,7 @@ fn main() {
             app.manage(AppState::new(engine, data_dir));
 
             tray::build(app.handle(), enabled)?;
+            autostart::refresh(app.handle());
             hotkeys::register_all(app.handle());
             expander::start(app.handle().clone());
             background::start(app.handle());
@@ -70,7 +68,7 @@ fn main() {
             }
 
             // At login (--hidden) no window is built; the main window opens from the tray.
-            if !std::env::args().any(|a| a == HIDDEN_FLAG) {
+            if !autostart::launched_at_login() {
                 tray::show_main(app.handle());
             }
             Ok(())

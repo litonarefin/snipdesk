@@ -16,7 +16,6 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::thread;
 use tauri::{AppHandle, Emitter, Manager, State};
-use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_dialog::DialogExt;
 use uuid::Uuid;
 
@@ -75,7 +74,7 @@ pub fn get_snapshot(app: AppHandle, state: State<AppState>) -> Snapshot {
         permissions: PermissionInfo { listen: perms.listen, inject: perms.inject, hint: perms.hint },
         listener_error: lock(&state.listener_error).clone(),
         platform: std::env::consts::OS,
-        autostart: app.autolaunch().is_enabled().unwrap_or(false),
+        autostart: crate::autostart::is_enabled(&app),
         data_dir: state.data_dir.display().to_string(),
         backups,
         duplicates: engine.as_ref().map(|e| store::duplicates(e.library())).unwrap_or_default(),
@@ -291,8 +290,7 @@ pub fn sync_now(app: AppHandle) -> Result<bool, String> {
 
 #[tauri::command]
 pub fn set_autostart(app: AppHandle, enabled: bool) -> Result<(), String> {
-    let launcher = app.autolaunch();
-    if enabled { launcher.enable() } else { launcher.disable() }.map_err(|e| e.to_string())
+    crate::autostart::set(&app, enabled)
 }
 
 #[tauri::command]

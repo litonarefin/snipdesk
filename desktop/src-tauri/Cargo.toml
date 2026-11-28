@@ -10,7 +10,7 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 tauri = { version = "2", features = ["tray-icon", "macos-private-api", "image-png"] }
-tauri-plugin-autostart = "2"
+auto-launch = "0.6"
 tauri-plugin-dialog = "2"
 tauri-plugin-global-shortcut = "2"
 tauri-plugin-deep-link = "2"
@@ -26,3 +26,7 @@ chrono = { version = "0.4", default-features = false, features = ["clock"] }
 unicode-segmentation = "1"
 expand_core = { path = "../../core" }
 keyhook = { path = "../../keyhook" }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSAppleEventManager", "NSAppleEventDescriptor", "NSProcessInfo"] }

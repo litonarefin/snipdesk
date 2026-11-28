@@ -169,6 +169,9 @@ function renderSidebar() {
   const status = $("#status");
   status.className = `status${ready ? "" : " warn"}`;
   status.textContent = !ready ? "Needs access" : settings.enabled ? "On" : "Paused";
+  // "Needs access" opens the System Settings screen where access is granted.
+  status.disabled = ready;
+  status.title = ready ? "" : "Open System Settings to allow SnipDesk";
   $("#count-all").textContent = snippets.length;
   $("#count-trash").textContent = state.lib.trash.length || "";
   for (const btn of document.querySelectorAll(".nav-item")) {
@@ -334,6 +337,7 @@ function renderLock() {
 function wire() {
   for (const btn of document.querySelectorAll(".nav-item")) btn.addEventListener("click", () => showView(btn.dataset.view));
   $("#add-group").addEventListener("click", addGroup);
+  $("#status").addEventListener("click", () => invoke("open_permission_settings"));
   $("#add-snippet").addEventListener("click", () => addSnippet());
   $("#search").addEventListener("input", (e) => {
     state.search = e.target.value;

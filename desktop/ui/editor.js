@@ -220,11 +220,6 @@ function renderEditor() {
         h("div", { class: "card-row" }, h("label", {}, "Group"), h("div", { class: "grow" }, groupSelect)),
         h("div", { class: "card-row" }, h("label", {}, "Hotkey"), h("div", { class: "grow" },
           shortcutInput(s.hotkey, (k) => { s.hotkey = k; renderHint(); changed(); }, "None")))),
-      h("div", { class: "card" },
-        h("div", { class: "card-row" }, h("label", {}, "Tags"), h("div", { class: "grow" },
-          chipsInput([...(s.tags || [])], { placeholder: "Add a tag", onChange: (t) => { s.tags = t; changed(); } }))),
-        h("div", { class: "card-row top" }, h("label", {}, "Note"),
-          h("textarea", { class: "note-input", value: s.note || "", placeholder: "Only you see this", oninput: (e) => { s.note = e.target.value; changed({ list: false }); } }))),
       h("div", {},
         h("div", { class: "card-title-row" }, h("div", { class: "card-title" }, "Content"),
           segmented(CONTENT_TYPES, s.contentType, (v) => {
@@ -241,6 +236,11 @@ function renderEditor() {
           "Pastes the files as attachments, like copying them in Finder or Explorer. Works in apps that accept dropped files, such as mail and chat.")
         : s.contentType !== "picture" ? h("div", { class: "sub", style: "margin-left:4px" },
           "Chain filters with a bar, as in {clipboard|trim|upper}. Shift dates with +3d, -1w, +5bd (business days), +1M, @monthend or ~15m. Type {{ for a literal brace.") : null),
+      h("div", { class: "card" },
+        h("div", { class: "card-row" }, h("label", {}, "Tags"), h("div", { class: "grow" },
+          chipsInput([...(s.tags || [])], { placeholder: "Add a tag", onChange: (t) => { s.tags = t; changed(); } }))),
+        h("div", { class: "card-row top" }, h("label", {}, "Note"),
+          h("textarea", { class: "note-input", value: s.note || "", placeholder: "Only you see this", oninput: (e) => { s.note = e.target.value; changed({ list: false }); } }))),
       h("div", { class: "editor-footer" },
         h("span", {}, usage ? `Used ${usage.count} time${usage.count === 1 ? "" : "s"}, last ${friendlyDate(usage.lastUsed)}` : "Not used yet"),
         h("div", { class: "row-actions" },
