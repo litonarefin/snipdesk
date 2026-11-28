@@ -1,7 +1,6 @@
 // Snippet and group editors for the main window.
 "use strict";
 
-const PREVIEW_DELAY_MS = 150;
 const MAX_PICTURE_BYTES = 5 * 1024 * 1024;
 
 /** Re-encodes any picture the webview can show as a PNG data URL (the app only decodes PNG). */
@@ -126,58 +125,6 @@ function renderEditor() {
     state.lib.groups.map((g) => h("option", { value: g.id, selected: g.id === s.groupId }, g.name)));
 
   // --- content ---
-  const preview = h("div", { class: "preview" });
-  const formTry = h("div", { class: "form-try" });
-  const tryValues = {};
-  const updatePreview = debounce(async () => {
-    let result;
-    try {
-      result = await invoke("preview", { body: s.body, contentType: s.contentType, values: tryValues });
-    } catch (e) {
-      preview.textContent = `${e}`;
-      return;
-    }
-    drawFormTry(result.fields);
-    const r = result.rendered;
-    if (s.contentType === "picture") {
-      preview.className = "preview";
-      fill(preview, s.body ? h("img", { src: s.body, class: "picture-preview", alt: "" }) : "Choose a picture above.");
-      return;
-    }
-    if (s.contentType === "file") {
-      const names = r.text.split("\n").map((l) => l.trim()).filter(Boolean);
-      preview.className = names.length ? "preview" : "preview placeholder";
-      fill(preview, names.length ? h("ul", { class: "file-list" }, names.map((n) => h("li", { title: n }, n.split(/[\\/]/).pop() || n))) : "Add files above.");
-      return;
-    }
-    if (s.contentType === "html") {
-      preview.className = "preview rich";
-      preview.innerHTML = sanitizeHtml(r.text);
-      return;
-    }
-    if (!r.text && !r.caretBack) {
-      preview.className = "preview placeholder";
-      preview.textContent = "The expanded text appears here.";
-      return;
-    }
-    const chars = Array.from(r.text);
-    const split = Math.max(0, chars.length - r.caretBack);
-    const keys = r.actions.filter((a) => a.kind !== "text").map((a) => (a.kind === "key" ? `⟨${a.value}⟩` : `⟨wait ${a.value}ms⟩`));
-    preview.className = "preview";
-    fill(preview, chars.slice(0, split).join(""), r.caretBack ? h("span", { class: "caret" }, "▍") : null, chars.slice(split).join(""),
-      keys.length ? h("div", { class: "sub" }, `Then presses ${keys.join(" ")}`) : null);
-  }, PREVIEW_DELAY_MS);
-
-  const drawFormTry = (fields) => {
-    if (!fields.length) return fill(formTry, );
-    if (formTry.dataset.names === fields.map((f) => f.name).join("|")) return;
-    formTry.dataset.names = fields.map((f) => f.name).join("|");
-    fill(formTry, h("div", { class: "sub" }, "Sample values for the fill-in fields"),
-      ...fields.map((f) => h("label", { class: "try-field" }, h("span", {}, f.name),
-        h("input", { class: "text-input", value: tryValues[f.name] ?? f.default, placeholder: f.options.join(", "),
-          oninput: (e) => { tryValues[f.name] = e.target.value; updatePreview(); } }))));
-  };
-
   const contentWrap = h("div");
   let insertToken = () => {};
   const drawContent = () => {
@@ -186,7 +133,7 @@ function renderEditor() {
         const f = file.files[0];
         if (!f) return;
         if (f.size > MAX_PICTURE_BYTES) return toast("Choose a picture under 5 MB.", true);
-        toPngDataUrl(f).then((url) => { s.body = url; changed(); drawContent(); updatePreview(); },
+        toPngDataUrl(f).then((url) => { s.body = url; changed(); drawContent(); },
           () => toast("That picture couldn’t be read. Try a PNG or JPEG.", true));
       } });
       fill(contentWrap, h("div", { class: "card dropzone", onclick: () => file.click(),
@@ -199,15 +146,14 @@ function renderEditor() {
     if (s.contentType === "file") {
       const paths = h("textarea", { class: "body", value: s.body, spellcheck: false,
         placeholder: "One file path per line. ~ is your home folder; fields such as {date:yyyy-MM} work in paths.",
-        oninput: (e) => { s.body = e.target.value; updatePreview(); changed(); } });
+        oninput: (e) => { s.body = e.target.value; changed(); } });
       const add = async () => {
         let picked;
         try { picked = await invoke("choose_files"); } catch (e) { return toast(`${e}`, true); }
         if (!picked.length) return;
         s.body = [s.body.trimEnd(), ...picked].filter(Boolean).join("\n");
         paths.value = s.body;
-        updatePreview();
-        changed();
+              changed();
       };
       insertToken = (token) => { paths.focus(); paths.setRangeText(token, paths.selectionStart, paths.selectionEnd, "end"); paths.dispatchEvent(new Event("input")); };
       fill(contentWrap, h("div", { class: "card" }, paths,
@@ -216,7 +162,7 @@ function renderEditor() {
     }
     if (s.contentType === "html") {
       const editor = h("div", { class: "rich-editor", contentEditable: true, spellcheck: true,
-        oninput: () => { s.body = sanitizeHtml(editor.innerHTML); updatePreview(); changed(); } });
+        oninput: () => { s.body = sanitizeHtml(editor.innerHTML); changed(); } });
       editor.innerHTML = sanitizeHtml(s.body);
       const cmd = (name, arg) => () => { editor.focus(); document.execCommand(name, false, arg); editor.dispatchEvent(new Event("input")); };
       const toolbar = h("div", { class: "rich-toolbar" },
@@ -240,7 +186,7 @@ function renderEditor() {
     }
     const body = h("textarea", { class: "body", value: s.body, spellcheck: false,
       placeholder: "Text to insert",
-      oninput: (e) => { s.body = e.target.value; updatePreview(); changed(); } });
+      oninput: (e) => { s.body = e.target.value; changed(); } });
     insertToken = (token) => { body.focus(); body.setRangeText(token, body.selectionStart, body.selectionEnd, "end"); body.dispatchEvent(new Event("input")); };
     fill(contentWrap, h("div", { class: "card" }, body, fieldChips()));
   };
@@ -274,6 +220,11 @@ function renderEditor() {
         h("div", { class: "card-row" }, h("label", {}, "Group"), h("div", { class: "grow" }, groupSelect)),
         h("div", { class: "card-row" }, h("label", {}, "Hotkey"), h("div", { class: "grow" },
           shortcutInput(s.hotkey, (k) => { s.hotkey = k; renderHint(); changed(); }, "None")))),
+      h("div", { class: "card" },
+        h("div", { class: "card-row" }, h("label", {}, "Tags"), h("div", { class: "grow" },
+          chipsInput([...(s.tags || [])], { placeholder: "Add a tag", onChange: (t) => { s.tags = t; changed(); } }))),
+        h("div", { class: "card-row top" }, h("label", {}, "Note"),
+          h("textarea", { class: "note-input", value: s.note || "", placeholder: "Only you see this", oninput: (e) => { s.note = e.target.value; changed({ list: false }); } }))),
       h("div", {},
         h("div", { class: "card-title-row" }, h("div", { class: "card-title" }, "Content"),
           segmented(CONTENT_TYPES, s.contentType, (v) => {
@@ -290,12 +241,6 @@ function renderEditor() {
           "Pastes the files as attachments, like copying them in Finder or Explorer. Works in apps that accept dropped files, such as mail and chat.")
         : s.contentType !== "picture" ? h("div", { class: "sub", style: "margin-left:4px" },
           "Chain filters with a bar, as in {clipboard|trim|upper}. Shift dates with +3d, -1w, +5bd (business days), +1M, @monthend or ~15m. Type {{ for a literal brace.") : null),
-      h("div", {}, h("div", { class: "card-title" }, "Preview"), formTry, preview),
-      h("div", { class: "card" },
-        h("div", { class: "card-row" }, h("label", {}, "Tags"), h("div", { class: "grow" },
-          chipsInput([...(s.tags || [])], { placeholder: "Add a tag", onChange: (t) => { s.tags = t; changed(); } }))),
-        h("div", { class: "card-row top" }, h("label", {}, "Note"),
-          h("textarea", { class: "note-input", value: s.note || "", placeholder: "Only you see this", oninput: (e) => { s.note = e.target.value; changed({ list: false }); } }))),
       h("div", { class: "editor-footer" },
         h("span", {}, usage ? `Used ${usage.count} time${usage.count === 1 ? "" : "s"}, last ${friendlyDate(usage.lastUsed)}` : "Not used yet"),
         h("div", { class: "row-actions" },
@@ -303,7 +248,7 @@ function renderEditor() {
           h("button", { class: "btn small danger", onclick: () => trashSnippet(s.id) }, "Move to Trash"))),
     ),
   );
-  updatePreview();
+ 
 }
 
 /** Keeps only harmless formatting tags and safe links for rich-text previews/editing. */

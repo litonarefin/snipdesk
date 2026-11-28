@@ -169,7 +169,6 @@ function renderSidebar() {
   const status = $("#status");
   status.className = `status${ready ? "" : " warn"}`;
   status.textContent = !ready ? "Needs access" : settings.enabled ? "On" : "Paused";
-  $("#master-enabled").checked = settings.enabled;
   $("#count-all").textContent = snippets.length;
   $("#count-trash").textContent = state.lib.trash.length || "";
   for (const btn of document.querySelectorAll(".nav-item")) {
@@ -186,13 +185,7 @@ function renderSidebar() {
         h("span", { class: "group-label" }, g.name, g.prefix ? h("span", { class: "group-prefix" }, g.prefix) : null),
         h("span", { class: "group-trail" },
           h("span", { class: "count" }, count),
-          h("button", { class: "icon-btn group-edit", title: "Group Settings", "aria-label": `${g.name} settings`, onclick: (e) => { e.stopPropagation(); editGroup(g.id); } }, icon("more"))),
-        h("input", {
-          type: "checkbox", class: "switch mini", checked: g.isEnabled, "aria-label": `${g.name} on`,
-          title: g.isEnabled ? `Snippets in “${g.name}” expand. Switch off to pause them without deleting.` : `Snippets in “${g.name}” are paused. Switch on to expand them again.`,
-          onclick: (e) => e.stopPropagation(),
-          onchange: (e) => { g.isEnabled = e.target.checked; changed({ list: false, sidebar: true }); },
-        }));
+          h("button", { class: "icon-btn group-edit", title: "Group Settings", "aria-label": `${g.name} settings`, onclick: (e) => { e.stopPropagation(); editGroup(g.id); } }, icon("more"))));
     }),
   );
 }
@@ -350,10 +343,6 @@ function wire() {
   $("#sort").addEventListener("change", (e) => {
     state.sort = e.target.value;
     renderList();
-  });
-  $("#master-enabled").addEventListener("change", (e) => {
-    state.lib.settings.enabled = e.target.checked;
-    changed({ list: false, sidebar: true });
   });
   document.addEventListener("keydown", (e) => {
     const mod = e.metaKey || e.ctrlKey;
